@@ -175,7 +175,7 @@ const places=[
  {x:-18,z:14,r:3.3,name:'Ev kapısı',act:()=>enterInterior('home')},
  {x:-15,z:-25,r:3.5,name:'Okul kapısı',act:()=>enterInterior('school')},{x:20,z:18,r:3.5,name:'Spor alanı kapısı',act:()=>enterInterior('sports')},
  {x:-15,z:-19,r:2,name:'Okul bahçesi',act:()=>toast('Okulun ana kapısına yaklaş ve E tuşuna bas.')},
- {x:20,z:23,r:2,name:'Spor alanı',act:()=>toast('Spor salonuna girmek için kapıya yaklaş ve E tuşuna bas.')}}
+ {x:20,z:23,r:2,name:'Spor alanı',act:()=>toast('Spor salonuna girmek için kapıya yaklaş ve E tuşuna bas.')}
 ];
 
 function updateHud(){document.querySelector('#money').textContent='₺'+money;document.querySelector('#energyText').textContent=Math.round(energy)+'%';document.querySelector('#energyBar').style.width=energy+'%';document.querySelector('#hungerText').textContent=Math.round(hunger)+'%';document.querySelector('#hungerBar').style.width=hunger+'%'}function interact(){if(currentInterior!=='town' && player.position.z>=5.8){leaveInterior();return}if(near)near.act();else if(currentInterior!=='town'&&player.position.z>5.4)leaveInterior();else toast('Yakında etkileşime geçebileceğin bir nesne yok.')}

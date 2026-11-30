@@ -23,7 +23,7 @@ export class Character {
   private phase = 0;
   private t = 0;
 
-  constructor(shirt = 0x3979b9, pants = 0x28364a, skin = 0xe5b88f, hair = 0x49352c) {
+  constructor(shirt = 0x3979b9, pants = 0x28364a, skin = 0xe5b88f, hair = 0x49352c, accessory = 'none', gender = 'boy') {
     const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D) => {
       const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
       me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; parent.add(me); return me;
@@ -48,6 +48,10 @@ export class Character {
     box(0.66, 0.3, 0.14, mat(hair), 0, 0.5, -0.26, this.head);
     box(0.09, 0.09, 0.04, mat(0x1b1b1b), -0.15, 0.34, 0.32, this.head);
     box(0.09, 0.09, 0.04, mat(0x1b1b1b), 0.15, 0.34, 0.32, this.head);
+    if (gender === 'girl') { box(0.16,0.72,0.2,mat(hair),-0.31,0.2,-0.02,this.head); box(0.16,0.72,0.2,mat(hair),0.31,0.2,-0.02,this.head); }
+    if (accessory === 'cap') box(0.78, 0.16, 0.78, mat(0xe6b94f), 0, 0.78, 0, this.head);
+    if (accessory === 'glasses') { box(0.25,0.12,0.05,mat(0x20252b),-0.15,0.37,0.35,this.head); box(0.25,0.12,0.05,mat(0x20252b),0.15,0.37,0.35,this.head); }
+    if (accessory === 'headphones') { const band=new THREE.Mesh(new THREE.TorusGeometry(.36,.06,8,18,Math.PI),mat(0x313b4a)); band.position.y=.48; this.head.add(band); }
     this.parts = [this.legL, this.legR, this.armL, this.armR, this.head, bag, this.body.children[0]];
   }
 

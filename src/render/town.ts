@@ -149,6 +149,20 @@ export function buildTown(): TownScene {
     }
   }
 
+  // Okul çevresinde yaya geçidi uyarı levhaları ve hız sınırı.
+  const signPost = colorMat(0x4a515b), warning = colorMat(0xf4d34e), signDark = colorMat(0x26384b);
+  for (const sx of [-27, -3]) {
+    batch.box(sx, 1.35, -18, 0.12, 2.7, 0.12, signPost);
+    batch.box(sx, 2.65, -18, 1.25, 1.05, 0.12, warning, { cast: false });
+    batch.box(sx, 2.65, -18.08, 0.68, 0.12, 0.025, signDark, { cast: false });
+    batch.box(sx, 2.65, -18.08, 0.12, 0.62, 0.025, signDark, { cast: false });
+  }
+  // Bisiklet yarışı başlangıç kapısı ve yol işaretleri.
+  batch.box(-32, 2.8, -31, 0.22, 5.6, 0.22, colorMat(0x2c3948));
+  batch.box(-20, 2.8, -31, 0.22, 5.6, 0.22, colorMat(0x2c3948));
+  batch.box(-26, 5.5, -31, 12.2, 0.28, 0.28, colorMat(0xe4a83e));
+  batch.box(-26, 0.08, -31, 12, 0.04, 0.25, white, { cast: false, receive: false });
+
   // Ağaçlar (seeded: her açılışta aynı şehir)
   const leaf = texMat(0x3f8a4a, 'noise', 1.5), trunk = texMat(0x765036, 'planks', 1);
   const rnd = seededRandom(99);

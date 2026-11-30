@@ -28,7 +28,7 @@
   <div class="meter"><label><span>TOKLUK</span><b id="hungerText">85%</b></label><div class="track"><div class="fill warm" id="hungerBar"></div></div></div>
   <div class="meter"><label><span>MUTLULUK</span><b id="happyText">70%</b></label><div class="track"><div class="fill pink" id="happyBar"></div></div></div>
   <div class="mini"><span id="location">📍 Şehir</span><span>📚 Ders puanı: <b id="studyText">0</b></span><span id="cartInfo">🛒 Sepet boş</span></div>
-  <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala, kamerayı döndür · C: kamera · E: etkileşim</div>
+  <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala, kamerayı döndür · C: kamera · E: etkileşim · M: harita</div>
 </div>
 
 <div class="hud panel right"><b>KEŞFET</b><div>🏠 Aile evi<br>🏫 Okul<br>🛒 Market<br>⚽ Spor alanı<br>🚲 Bisiklet</div></div>
@@ -49,6 +49,20 @@
       <button type="button" data-action="run">KOŞ</button>
       <button type="button" data-action="jump" class="big">ZIPLA</button>
     </div>
+  </div>
+</div>
+<div id="creator">
+  <div class="creatorCard">
+    <h1>🎒 Okul Hayatına Başla</h1><p>Kendi karakterini oluştur ve macerana başla.</p>
+    <div class="creatorGrid">
+      <label>Karakter adı<input id="playerName" maxlength="16" value="Öğrenci" placeholder="Adın"></label>
+      <label>Cinsiyet<select id="playerGender"><option value="boy">Erkek</option><option value="girl">Kadın</option><option value="other">Belirtmek istemiyorum</option></select></label>
+      <label>Kıyafet rengi<select id="shirtColor"><option value="3779b9">Mavi</option><option value="c85f83">Pembe</option><option value="4a8a65">Yeşil</option><option value="e0a33d">Turuncu</option><option value="7658b5">Mor</option></select></label>
+      <label>Saç rengi<select id="hairColor"><option value="49352c">Kahverengi</option><option value="171717">Siyah</option><option value="d6a64c">Sarı</option><option value="a94e35">Kızıl</option></select></label>
+      <label>Aksesuar<select id="accessory"><option value="none">Yok</option><option value="cap">Şapka</option><option value="glasses">Gözlük</option><option value="headphones">Kulaklık</option></select></label>
+      <label>Alt kıyafet<select id="pantsColor"><option value="28364a">Lacivert</option><option value="333333">Siyah</option><option value="6c7650">Haki</option></select></label>
+    </div>
+    <button id="startGame" type="button">OYUNA BAŞLA</button>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

@@ -19,7 +19,7 @@ export class Traffic {
     for (let i = 0; i < 8; i++) {
       const dir: 1 | -1 = i % 2 ? 1 : -1;
       const lane = Math.floor(i / 2);
-      const speed = dir === 1 ? 6.5 : 7.5;
+      const speed = dir === 1 ? 8.2 : 9.2;
       const z = -100 + lane * 56 + (dir === 1 ? 14 : 0);
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(CAR_W, 0.72, CAR_L), new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.55 }));

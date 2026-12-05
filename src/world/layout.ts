@@ -3,7 +3,8 @@
  * çarpışma/erişilebilirlik testleri aynı veriyi kullanır.
  */
 
-export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club' | 'library';
+export type CampusRoomId = 'library' | 'scienceRoom' | 'languageRoom' | 'canteen' | 'recess';
+export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club' | CampusRoomId;
 export type InteriorId = Exclude<LocationId, 'town'>;
 
 export const TOWN_BOUND = 105;
@@ -172,7 +173,7 @@ export interface FurnitureDef {
 }
 
 export type ActionId =
-  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport' | 'library' | 'read';
+  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport' | 'campus' | 'read' | 'science' | 'language' | 'canteen' | 'recess';
 
 export interface InteractDef {
   name: string;
@@ -183,6 +184,7 @@ export interface InteractDef {
   /** Verilirse mesafe bu dikdörtgenin kenarından ölçülür (mobilya). */
   rect?: { x: number; z: number; w: number; d: number };
   product?: string;
+  destination?: CampusRoomId;
 }
 
 export interface RoomDef {
@@ -271,7 +273,17 @@ function homeRoom(): RoomDef {
   };
 }
 
-export const SCHOOL_LIBRARY_DOOR = { x: -10.35, z: 0 };
+export const CAMPUS_DOORS: Record<CampusRoomId, { name: string; x: number; z: number; color: number }> = {
+  library: { name: 'Kütüphane kapısı', x: -10.35, z: 0, color: 0x416d84 },
+  scienceRoom: { name: 'Fen sınıfı kapısı', x: -10.35, z: -4.6, color: 0x3a7b68 },
+  languageRoom: { name: 'Dil sınıfı kapısı', x: -10.35, z: 4.8, color: 0x705f9b },
+  canteen: { name: 'Kantin kapısı', x: 10.35, z: 1.1, color: 0xc28143 },
+  recess: { name: 'Teneffüs salonu kapısı', x: 10.35, z: 5.7, color: 0x4384a3 }
+};
+
+export function campusDoor(id: LocationId) {
+  return Object.prototype.hasOwnProperty.call(CAMPUS_DOORS, id) ? CAMPUS_DOORS[id as CampusRoomId] : undefined;
+}
 
 function schoolRoom(): RoomDef {
   const f: FurnitureDef[] = [];
@@ -285,16 +297,21 @@ function schoolRoom(): RoomDef {
   f.push({ x: 0, z: -8.07, y0: 0.85, w: 8.8, h: 0.12, d: 0.25, color: 0x98633d, collide: false });
   f.push({ x: -8, z: -6.6, w: 3, h: 0.9, d: 1.3, color: 0x765039, tex: 'wood' });
   f.push({ x: 9.6, z: -3, w: 0.6, h: 2.4, d: 5, color: 0x765039, tex: 'wood' });
-  f.push({ x: -10.75, z: 0, y0: 0, w: 0.12, h: 2.65, d: 1.7, color: 0x416d84, collide: false });
-  f.push({ x: -10.66, z: 0, y0: 1.62, w: 0.05, h: 0.53, d: 0.9, color: 0x9fd4db, collide: false, glow: true });
+  for (const door of Object.values(CAMPUS_DOORS)) {
+    const side = Math.sign(door.x);
+    f.push({ x: side * 10.75, z: door.z, w: 0.12, h: 2.65, d: 1.7, color: door.color, collide: false });
+    f.push({ x: side * 10.66, z: door.z, y0: 1.62, w: 0.05, h: 0.53, d: 0.9, color: 0xbce2dc, collide: false });
+  }
   const it: InteractDef[] = [
     { name: 'Akıllı tahta', action: 'board', x: 0, z: -8, reach: 3.0 },
-    { name: 'Kütüphane kapısı', action: 'library', ...SCHOOL_LIBRARY_DOOR, reach: 2.2 },
+    ...Object.entries(CAMPUS_DOORS).map(([id, door]): InteractDef => ({
+      name: door.name, action: 'campus', x: door.x, z: door.z, reach: 2.1, destination: id as CampusRoomId
+    })),
     { name: 'Çıkış', action: 'exit', x: 0, z: 7.9, reach: 2.2 }
   ];
   return {
     id: 'school', cx: 160, cz: 0, w: 22, d: 17, floor: 'tile', wallColor: 0xd9e0e5, furniture: f, interactions: it,
-    welcome: 'Ayşe Öğretmen ile derse katıl, akıllı tahtayı kullan veya kütüphaneye git.'
+    welcome: 'Sınıf 5-A. Yan kapılardan fen ve dil sınıflarına, kütüphaneye, kantine ve teneffüs salonuna geçebilirsin.'
   };
 }
 
@@ -347,11 +364,73 @@ function libraryRoom(): RoomDef {
   };
 }
 
+const CAMPUS_BACK: InteractDef = { name: 'Sınıf 5-A’ya dön', action: 'exit', x: 0, z: 4.4, reach: 2.2 };
+
+function subjectRoom(id: 'scienceRoom' | 'languageRoom'): RoomDef {
+  const science = id === 'scienceRoom';
+  const color = science ? 0x457d73 : 0x75659d;
+  const furniture: FurnitureDef[] = [
+    { x: 0, z: -4.65, y0: 1.05, w: 6.4, d: 0.12, h: 1.8, color, collide: false },
+    { x: 0, z: -3.2, w: 3, d: 1.15, h: 0.88, color, tex: 'wood' },
+    ...[-2.6, 2.4].map(x => ({ x, z: 0, w: 1.55, d: 0.85, h: 0.78, color: 0x936b4c, tex: 'wood' as const }))
+  ];
+  for (let i = -1; i <= 1; i++) {
+    furniture.push({ x: i * 0.66, z: -3.16, y0: 0.88, w: 0.35, d: 0.35, h: science ? 0.52 : 0.16,
+      color: [0xd99466, 0x79b4d5, 0xc2a1dc][i + 1], collide: false });
+  }
+  return {
+    id, cx: science ? 284 : 309, cz: 0, w: 12, d: 10, floor: 'tile', wallColor: science ? 0xc1d9d1 : 0xe5dbea, furniture,
+    interactions: [
+      { name: science ? 'Deney tezgâhı' : 'Dil etkinlik masası', action: science ? 'science' : 'language',
+        x: 0, z: -3.2, reach: 1.8, rect: { x: 0, z: -3.2, w: 3, d: 1.15 } },
+      CAMPUS_BACK
+    ],
+    welcome: science ? 'Fen sınıfı. Deney tezgâhında bir gözlem yapabilirsin.' : 'Dil sınıfı. Masada Türkçe ve İngilizce oyunları var.'
+  };
+}
+
+function canteenRoom(): RoomDef {
+  return {
+    id: 'canteen', cx: 334, cz: 0, w: 14, d: 10, floor: 'tile', wallColor: 0xf0dfbd,
+    furniture: [
+      { x: 0, z: -3.6, w: 6.3, d: 1.2, h: 1.05, color: 0xb67841, tex: 'wood' },
+      { x: 0, z: -3.6, y0: 1.05, w: 1.08, d: 0.55, h: 0.4, color: 0x73ac95, collide: false },
+      ...[-4.4, 4.4].map(x => ({ x, z: 1.4, w: 1.9, d: 1.5, h: 0.8, color: 0x936749, tex: 'wood' as const }))
+    ],
+    interactions: [
+      { name: 'Kantin menüsü', action: 'canteen', x: 0, z: -3.6, reach: 1.8, rect: { x: 0, z: -3.6, w: 6.3, d: 1.2 } },
+      CAMPUS_BACK
+    ],
+    welcome: 'Kantin. Tezgâha yaklaşarak yiyecek alabilirsin.'
+  };
+}
+
+function recessRoom(): RoomDef {
+  return {
+    id: 'recess', cx: 361, cz: 0, w: 15, d: 10, floor: 'court', wallColor: 0xc1dce0,
+    furniture: [
+      { x: 0, z: -1, w: 6, d: 5.2, h: 0.03, color: 0x648eaa, collide: false },
+      { x: 0, z: -3.55, w: 2.8, d: 0.9, h: 0.82, color: 0x45738b },
+      ...[-1, 0, 1].map((x, i) => ({ x, z: -3.55, y0: 0.82, w: 0.35, d: 0.4, h: 0.32,
+        color: [0xe06658, 0x63b493, 0xe5bd5c][i], collide: false }))
+    ],
+    interactions: [
+      { name: 'Teneffüs oyun masası', action: 'recess', x: 0, z: -3.55, reach: 2.3, rect: { x: 0, z: -3.55, w: 2.8, d: 0.9 } },
+      CAMPUS_BACK
+    ],
+    welcome: 'Teneffüs salonu. Ders aralarında oyun masasından arkadaşlarınla oynayabilirsin.'
+  };
+}
+
 export const ROOMS: Record<InteriorId, RoomDef> = {
   market: marketRoom(),
   home: homeRoom(),
   school: schoolRoom(),
   library: libraryRoom(),
+  scienceRoom: subjectRoom('scienceRoom'),
+  languageRoom: subjectRoom('languageRoom'),
+  canteen: canteenRoom(),
+  recess: recessRoom(),
   sports: sportsRoom(),
   club: {
     id: 'club', cx: 230, cz: 0, w: 12, d: 10, floor: 'wood', wallColor: 0xe8dabd,

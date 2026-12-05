@@ -1,0 +1,40 @@
+#openSchool {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+}
+#schoolPeriod { color: #b9d4eb; font-size: .88em; }
+#schoolPeriod:empty { display: none; }
+#schoolDialog {
+  width: min(94vw, 590px);
+  max-height: 88dvh;
+  overflow: auto;
+  padding: clamp(14px, 3.6vw, 22px);
+  color: #eef6ff;
+  background: #10253a;
+  border: 1px solid #64819c;
+  border-radius: 17px;
+  box-shadow: 0 20px 60px #0009;
+}
+#schoolDialog::backdrop { background: #081525bb; }
+#schoolDialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#schoolDialog h2 { margin: 0; font-size: clamp(20px, 4vw, 26px); }
+#schoolDialog button {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #648098;
+  border-radius: 9px;
+  background: #203d56;
+  color: #fff;
+  cursor: pointer;
+  font: 800 14px Nunito, system-ui, sans-serif;
+}
+#schoolDialog button:focus-visible { outline: 2px solid #ffc857; outline-offset: 2px; }
+#schoolDialog button:hover { border-color: #ffc857; }
+#schoolDialog ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+#schoolDialog li { background: #1c354e; padding: 7px 10px; border-radius: 8px; }
+#schoolDialog li p { margin: 4px 0 0; color: #c9dced; }
+.school-schedule, .school-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.school-colors, .school-options { display: grid; gap: 8px; }
+#schoolDialog [role="status"]:empty { display: none; }

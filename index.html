@@ -35,6 +35,7 @@
     <button type="button" id="openCollection" aria-label="Başarılar ve ödüller"><span id="starCount">⭐ 0</span></button>
     <button type="button" id="openSettings" aria-label="Oyun ayarları">⚙ Ayarlar</button>
   </div>
+  <button type="button" id="openSchool">Okul ve arkadaşlar<span id="schoolPeriod"></span></button>
   <button type="button" id="minimapButton" aria-label="Şehir haritasını aç">
     <canvas id="miniMap" width="176" height="124" aria-hidden="true"></canvas>
     <span id="miniPlace">Şehir</span>
@@ -78,6 +79,11 @@
   <canvas id="mapCanvas" width="640" height="640"></canvas>
   <div class="mapLegend"><span><i style="background:#e63946"></i> Sen</span><span><i style="background:#8b6b3f"></i> Yarış pisti</span><span><i style="background:#4b8cc4"></i> Okul</span><span><i style="background:#c9733c"></i> Market</span></div>
 </div>
+
+<dialog id="schoolDialog" aria-labelledby="schoolTitle">
+  <header><h2 id="schoolTitle"></h2><button type="button" id="closeSchool" aria-label="Okul menüsünü kapat" autofocus>✕</button></header>
+  <div id="schoolBody"></div>
+</dialog>
 
 <dialog id="lessonDialog" aria-labelledby="lessonTitle">
   <header><h2 id="lessonTitle"></h2><button type="button" id="closeLesson" aria-label="Etkinliği kapat" autofocus>✕</button></header>

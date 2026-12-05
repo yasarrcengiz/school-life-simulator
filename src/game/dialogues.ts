@@ -13,6 +13,13 @@ export interface DialogueCtx {
   flag(key: string): boolean;
   setFlag(key: string): void;
   openLessons(): void;
+  friend?: {
+    status(): string;
+    taskLabel(): string;
+    greet(): string;
+    help(): string;
+    play?: () => void;
+  };
   grant(g: { money?: number; study?: number; happy?: number; hunger?: number }): void;
   /** Yarışı başlatır; başlatılamazsa nedenini döndürür. */
   startRace(): string | null;
@@ -68,9 +75,26 @@ export function buildDialogue(def: NpcDef, ctx: DialogueCtx): DNode {
       case 'Anne': case 'Baba': return parent();
       case 'Öğretmen': return teacher();
       case 'Yarış görevlisi': return official();
-      default: return generic();
+      default: return ctx.friend ? student(ctx.friend) : generic();
     }
   };
+
+  function student(friend: NonNullable<DialogueCtx['friend']>): DNode {
+    const reply = (text: string): DNode => ({
+      speaker: def.name, text,
+      choices: [{ label: 'Tamam', go: () => menu() }, bye]
+    });
+    return {
+      speaker: def.name,
+      text: pickLine(def.lines, ctx.day, hash(def.id)) + ' · ' + friend.status(),
+      choices: [
+        { label: 'Sohbet et', go: () => reply(friend.greet()) },
+        { label: friend.taskLabel(), go: () => reply(friend.help()) },
+        ...(friend.play ? [{ label: 'Birlikte oyna', go: () => { queueMicrotask(friend.play!); return null; } }] : []),
+        bye
+      ]
+    };
+  }
 
   function parent(): DNode {
     const giver = def.role === 'Anne' ? 'Anne' : 'Baba';

@@ -6,6 +6,8 @@ import { BallSim, BALL_R, shoot as shootBall } from '../core/ball';
 import { QuestBoard } from '../core/quests';
 import { activityReward, BOARD_ACTIVITIES, SCHOOL_LESSONS } from '../core/lessons';
 import type { ActivityId } from '../core/lessons';
+import { buySnack, CANTEEN_MENU, FRIENDS, FRIEND_LEVEL_MAX, RecessGame, STUDENTS, friendLabel, isBreak, schoolPeriod, studentSpot } from '../core/school';
+import type { FriendLevels, RecessMode, Routine, StudentId } from '../core/school';
 import { BADGES, EXPLORATION_PLACES, Progress, REWARDS } from '../core/progress';
 import type { BadgeId } from '../core/progress';
 import type { Giver, QuestEvent } from '../core/quests';
@@ -20,7 +22,7 @@ import { Npc, NPC_RADIUS } from '../entities/npc';
 import { Traffic } from '../entities/traffic';
 import { buildRoomCollision, buildTownCollision } from '../world/colliders';
 import {
-  ActionId, BALL_SPAWN, BENCHES, BUILDINGS, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SCHOOL_LIBRARY_DOOR, SPAWN_TOWN, TOWN_BOUND, roomEntry
+  ActionId, BALL_SPAWN, BENCHES, BUILDINGS, CampusRoomId, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SPAWN_TOWN, TOWN_BOUND, campusDoor, roomEntry
 } from '../world/layout';
 import { Hud } from './hud';
 import { DialogueUi } from './dialogueUi';
@@ -31,6 +33,7 @@ import type { SaveData, Settings } from './persistence';
 import { ProgressUi } from './progressUi';
 import { Sounds } from './sounds';
 import { LessonUi } from './lessonUi';
+import { SchoolUi } from './schoolUi';
 
 interface Interaction {
   name: string;
@@ -53,7 +56,8 @@ type RaceState = 'idle' | 'countdown' | 'racing' | 'finished';
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const LOC_NAMES: Record<LocationId, string> = {
-  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu', club: 'Kulüp evi', library: 'Kütüphane'
+  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul · Sınıf 5-A', sports: 'Spor salonu', club: 'Kulüp evi', library: 'Kütüphane',
+  scienceRoom: 'Fen sınıfı', languageRoom: 'Dil sınıfı', canteen: 'Kantin', recess: 'Teneffüs salonu'
 };
 const BENCH_TOP = 0.54;
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -81,6 +85,9 @@ export class Game {
   private lastSave = 0;
   private map = new MapUi();
   private lessons = new LessonUi();
+  private schoolUi = new SchoolUi();
+  private schoolRoutine: Routine | null = null;
+  private friendships: FriendLevels = {};
   private town: TownScene;
   private traffic = new Traffic();
   private appearance: Appearance = { ...DEFAULT_APPEARANCE };
@@ -165,7 +172,7 @@ export class Game {
           x: r.cx + it.x, z: r.cz + it.z, reach: it.reach,
           box: it.rect ? { minX: r.cx + it.rect.x - it.rect.w / 2, maxX: r.cx + it.rect.x + it.rect.w / 2,
             minZ: r.cz + it.rect.z - it.rect.d / 2, maxZ: r.cz + it.rect.z + it.rect.d / 2, bottom: 0, top: 1 } : undefined,
-          run: () => this.runAction(it.action, it.product)
+          run: () => this.runAction(it.action, it.product, it.destination)
         }))
       };
     }
@@ -215,6 +222,7 @@ export class Game {
     this.applySettings(this.settings);
     document.getElementById('openCollection')!.addEventListener('click', () => this.openProgress('collection'));
     document.getElementById('openSettings')!.addEventListener('click', () => this.openProgress('settings'));
+    document.getElementById('openSchool')!.addEventListener('click', () => this.openSchoolJournal());
     document.getElementById('minimapButton')!.addEventListener('click', () => {
       if (this.mode === 'play' && !this.dialogue.isOpen) this.map.toggle();
     });
@@ -252,6 +260,7 @@ export class Game {
     this.setAppearance(appearance);
     this.snapCamera();
     this.board.sync(this.day);
+    this.updateSchoolRoutine();
     this.refreshHud(true);
     this.hud.toast(saved ? `Tekrar hoş geldin, ${this.appearance.name}!` :
       `Hoş geldin ${this.appearance.name}! Anne ve Baba'dan görev alabilirsin. Harita için M.`);
@@ -271,7 +280,7 @@ export class Game {
       facing: wrapA(this.facing), firstPerson: this.firstPerson,
       money: this.money, energy: this.energy, hunger: this.hunger, happiness: this.happiness, study: this.study,
       shots: this.shots, made: this.made, stars: this.progress.stars, badges: [...this.progress.badges],
-      visited: [...this.progress.visited], flags: [...this.flags], cart: [...this.cart.keys()],
+      visited: [...this.progress.visited], flags: [...this.flags], friendships: this.friendships, cart: [...this.cart.keys()],
       bike: { x: this.bike.group.position.x, z: this.bike.group.position.z, rotation: wrapA(this.bike.group.rotation.y), riding: this.riding },
       quests: {
         Anne: today ? { state: Anne.state, progress: Anne.progress } : { state: 'offered', progress: 0 },
@@ -289,6 +298,7 @@ export class Game {
     saved.badges.forEach(badge => this.progress.badges.add(badge));
     saved.visited.forEach(id => this.progress.visited.add(id));
     this.flags = new Set(saved.flags);
+    this.friendships = saved.friendships ?? {};
     for (const product of PRODUCTS) if (saved.cart.includes(product.name)) this.cart.set(product.name, product.price);
     this.board.sync(this.day);
     for (const giver of ['Anne', 'Baba'] as const) {
@@ -379,7 +389,7 @@ export class Game {
     requestAnimationFrame(t => this.frame(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    if (!this.progressUi.isOpen && !this.lessons.isOpen) {
+    if (!this.progressUi.isOpen && !this.lessons.isOpen && !this.schoolUi.isOpen) {
       this.clock += dt;
       this.update(dt, now);
     }
@@ -390,7 +400,7 @@ export class Game {
     if (this.mode === 'creator') {
       this.traffic.update(dt);
       this.town.update(dt, this.traffic.sim.t);
-      for (const n of this.npcs) if (n.def.loc === 'town') n.update(dt, null);
+      for (const n of this.npcs) if (n.loc === 'town') n.update(dt, null);
       this.updateCreator(dt);
       this.atmosphere.update(this.minute, new THREE.Vector3(Game.PREVIEW.x, 0, Game.PREVIEW.z), false);
       return;
@@ -424,7 +434,7 @@ export class Game {
       if (talking) this.dialogue.advance();
       else if (!busy && !this.map.isOpen) this.interact();
     }
-    if (this.lessons.isOpen) return;
+    if (this.lessons.isOpen || this.schoolUi.isOpen) return;
     if (talking) this.dialogue.update(dt);
 
     // Oturma: hareket girdisi kalkmayı sağlar
@@ -448,7 +458,7 @@ export class Game {
     this.town.update(dt, this.traffic.sim.t);
 
     // NPC'ler
-    const here = this.npcs.filter(n => n.def.loc === this.loc.id);
+    const here = this.npcs.filter(n => n.loc === this.loc.id);
     for (const n of here) n.update(dt, { x: this.px, z: this.pz });
 
     // Zaman ve ihtiyaçlar
@@ -460,6 +470,7 @@ export class Game {
       this.hud.toast('Yeni gün! Anne ve Baba yeni görevler hazırladı.');
     }
 
+    if (!this.dialogue.isOpen) this.updateSchoolRoutine();
     this.updateBall(dt);
     this.updateRace(dt);
     this.updateInteraction();
@@ -472,7 +483,7 @@ export class Game {
 
   private mapCoordinates(): { x: number; z: number } {
     if (!this.loc.indoors) return { x: this.px, z: this.pz };
-    const buildingId = this.loc.id === 'library' ? 'school' : this.loc.id;
+    const buildingId = campusDoor(this.loc.id) ? 'school' : this.loc.id;
     const building = BUILDINGS.find(item => item.id === buildingId)!;
     return { x: building.doorX, z: building.doorZ };
   }
@@ -504,7 +515,7 @@ export class Game {
       const ddx = this.px - cx, ddz = this.pz - cz, d = Math.hypot(ddx, ddz), min = radius + rr;
       if (d < min && d > 1e-4) { this.px += (ddx / d) * (min - d); this.pz += (ddz / d) * (min - d); }
     };
-    for (const n of this.npcs) if (n.def.loc === this.loc.id && n.blocking) push(n.x, n.z, NPC_RADIUS);
+    for (const n of this.npcs) if (n.loc === this.loc.id && n.blocking) push(n.x, n.z, NPC_RADIUS);
     if (this.loc.id === 'town' && this.raceState !== 'idle') for (const v of this.racerViews) push(v.group.position.x, v.group.position.z, 0.7);
     const [minX, maxX, minZ, maxZ] = this.loc.bounds;
     this.px = Math.max(minX, Math.min(maxX, this.px));
@@ -609,7 +620,7 @@ export class Game {
   private npcNear(): Npc | null {
     let best: Npc | null = null, bd = 2.7;
     for (const n of this.npcs) {
-      if (n.def.loc !== this.loc.id) continue;
+      if (n.loc !== this.loc.id) continue;
       const d = Math.hypot(this.px - n.x, this.pz - n.z);
       if (d < bd) { best = n; bd = d; }
     }
@@ -673,7 +684,9 @@ export class Game {
 
   private talk(npc: Npc): void {
     npc.talking = true;
+    const student = STUDENTS.find(id => id === npc.def.id);
     const node = buildDialogue(npc.def, {
+      friend: student ? this.studentDialogue(student) : undefined,
       day: this.day, playerName: this.appearance.name, quests: this.board, riding: this.riding,
       flag: k => this.flags.has(this.flagKey(k)),
       setFlag: k => {
@@ -703,7 +716,7 @@ export class Game {
     if (completed.length) this.award('quest');
   }
 
-  private runAction(a: ActionId, product?: string): void {
+  private runAction(a: ActionId, product?: string, destination?: CampusRoomId): void {
     switch (a) {
       case 'exit': this.leave(); break;
       case 'buy': this.buy(product!); break;
@@ -716,7 +729,14 @@ export class Game {
         if (this.energy < 8) { this.hud.toast('Oyun oynayacak enerjin kalmadı. Biraz uyu.'); break; }
         this.energy -= 8; this.happiness = Math.min(100, this.happiness + 18); this.hud.toast('Konsolun başında oyun oynadın. Mutluluk arttı!'); break;
       case 'board': this.openLessons('Akıllı tahta', BOARD_ACTIVITIES); return;
-      case 'library': this.enter('library'); return;
+      case 'campus': if (destination) this.enter(destination); return;
+      case 'science': this.openLessons('Deney tezgâhı', ['science']); return;
+      case 'language': this.openLessons('Dil etkinlik masası', ['turkish', 'english']); return;
+      case 'canteen':
+        this.prepareSchoolModal();
+        this.schoolUi.canteen(() => ({ money: this.money, hunger: this.hunger }), index => this.purchaseSnack(index));
+        return;
+      case 'recess': this.openRecess(); return;
       case 'read': this.openLessons('Okuma masası', ['library']); return;
       case 'sport':
         if (this.energy < 8) { this.hud.toast('Spor için enerjin yok. Biraz dinlen.'); break; }
@@ -751,6 +771,134 @@ export class Game {
     const saved = this.save();
     return `Başardın! +${reward.study} ders puanı ve ₺${reward.money}.` +
       (saved ? '' : ' Oyun kaydedilemedi, tarayıcı depolamasını kontrol et.');
+  }
+
+  private onCampus(): boolean { return this.loc.id === 'school' || !!campusDoor(this.loc.id); }
+
+  private updateSchoolRoutine(): void {
+    const routine = schoolPeriod(this.minute).routine;
+    if (routine === this.schoolRoutine) return;
+    this.schoolRoutine = routine;
+    for (const npc of this.npcs) {
+      const id = STUDENTS.find(student => student === npc.def.id);
+      if (!id) continue;
+      const spot = studentSpot(id, routine) ?? npc.def;
+      const room = ROOMS[spot.loc as InteriorId];
+      npc.place(spot, { x: room.cx, z: room.cz }, this.locations[spot.loc].group);
+    }
+  }
+
+  private prepareSchoolModal(): void {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.map.close();
+    this.vx = this.vz = 0;
+    void this.sounds.enable();
+  }
+
+  private openSchoolJournal(): void {
+    if (this.mode !== 'play' || this.dialogue.isOpen || this.progressUi.isOpen || this.lessons.isOpen ||
+        this.schoolUi.isOpen || performance.now() < this.transitionUntil) return;
+    this.prepareSchoolModal();
+    const period = schoolPeriod(this.minute);
+    const next = this.onCampus() ? period.next : undefined;
+    this.schoolUi.journal(period.label, next, this.friendships, id => this.friendTaskStatus(id), () => {
+      if (next === undefined || !this.onCampus()) return;
+      this.minute = next;
+      this.updateSchoolRoutine();
+      this.refreshHud(false);
+      this.sounds.play('sample');
+      this.save();
+    });
+  }
+
+  private daily(key: string): boolean { return this.flags.has(this.flagKey(key)); }
+
+  private growFriend(id: StudentId, amount: number): string {
+    const previous = this.friendships[id] ?? 0;
+    const updated = Math.min(FRIEND_LEVEL_MAX, previous + amount);
+    this.friendships[id] = updated;
+    return updated > previous ? ` Arkadaşlık +${updated - previous}.` : '';
+  }
+
+  private friendTaskStatus(id: StudentId): string {
+    if (this.daily('help-done:' + id)) return 'Bugünkü yardım tamamlandı.';
+    if (!this.daily('help-active:' + id)) return 'Yardım etmek için onunla konuş.';
+    if (this.daily(FRIENDS[id].goal)) return 'Görevi teslim etmek için onunla konuş.';
+    return FRIENDS[id].task;
+  }
+
+  private studentDialogue(id: StudentId) {
+    const profile = FRIENDS[id];
+    return {
+      status: () => friendLabel(this.friendships[id] ?? 0),
+      taskLabel: () => this.daily('help-done:' + id) ? 'Bugünkü yardım' :
+        this.daily('help-active:' + id) ? 'Yardım görevini konuş' : 'Yardım edeyim mi?',
+      greet: () => {
+        if (this.daily('greet:' + id)) return 'Bugün yeniden görüşmek güzel!';
+        this.flags.add(this.flagKey('greet:' + id));
+        return profile.trait + ' · Biraz sohbet ettiniz.' + this.growFriend(id, 1);
+      },
+      help: () => {
+        if (this.daily('help-done:' + id)) return 'Bugün bana yardım ettin. Çok teşekkür ederim!';
+        if (!this.daily('help-active:' + id)) {
+          this.flags.add(this.flagKey('help-active:' + id));
+          return 'Olur, birlikte yapabiliriz! ' + profile.task;
+        }
+        if (!this.daily(profile.goal)) return 'Görev bitince yeniden konuşalım. ' + profile.task;
+        this.flags.add(this.flagKey('help-done:' + id));
+        const progress = this.growFriend(id, 2);
+        this.happiness = Math.min(100, this.happiness + 5);
+        this.sounds.play('reward');
+        return 'Teşekkür ederim! Mutluluk +5.' + progress;
+      },
+      play: this.loc.id === 'recess' && isBreak(schoolPeriod(this.minute).routine) ? () => this.openRecess([id]) : undefined
+    };
+  }
+
+  private purchaseSnack(index: number): string {
+    const item = CANTEEN_MENU[index];
+    const result = buySnack(this.money, this.hunger, item);
+    if (!result.ok) return result.message;
+    this.money = result.money;
+    this.hunger = result.hunger;
+    this.refreshHud(false);
+    return item.name + ' aldın.' + (this.save() ? '' : ' Oyun kaydedilemedi.');
+  }
+
+  private openRecess(guests?: readonly StudentId[]): void {
+    if (!isBreak(schoolPeriod(this.minute).routine)) {
+      this.hud.toast('Oyun masası teneffüste açılıyor. Okul menüsünden sonraki zili bekleyebilirsin.');
+      return;
+    }
+    this.prepareSchoolModal();
+    const students = guests ?? STUDENTS.filter(id => this.npcs.some(npc => npc.def.id === id && npc.loc === 'recess'));
+    const friday = this.day % 7 === 4 && this.minute >= 870 && this.minute < 890;
+    const celebration = friday ? () => {
+      if (this.daily('class-party')) return 'Bugünkü kutlamaya katıldın.';
+      this.flags.add(this.flagKey('class-party'));
+      this.happiness = Math.min(100, this.happiness + 12);
+      this.refreshHud(false);
+      this.sounds.play('reward');
+      this.save();
+      return 'Arkadaşlarınla haftayı kutladın. Mutluluk +12!';
+    } : null;
+    this.schoolUi.recess(students, celebration, (id, mode) => this.startRecess(id, mode, guests));
+  }
+
+  private startRecess(id: StudentId, mode: RecessMode, guests?: readonly StudentId[]): void {
+    this.schoolUi.playRecess(id, new RecessGame(mode, this.day, id), () => {
+      this.flags.add(this.flagKey('recess-game'));
+      let message = 'Birlikte oynadınız!';
+      if (!this.daily('played:' + id)) {
+        this.flags.add(this.flagKey('played:' + id));
+        message += this.growFriend(id, 1);
+        this.happiness = Math.min(100, this.happiness + 4);
+        message += ' Mutluluk +4.';
+      }
+      this.sounds.play('reward');
+      this.refreshHud(false);
+      return message + (this.save() ? '' : ' Oyun kaydedilemedi.');
+    }, () => this.openRecess(guests));
   }
 
   private buy(name: string): void {
@@ -1006,8 +1154,10 @@ export class Game {
   private leave(): void {
     if (!this.loc.indoors || performance.now() < this.transitionUntil) return;
     const id = this.loc.id as InteriorId;
-    if (id === 'library') {
-      this.enter('school', { x: ROOMS.school.cx + SCHOOL_LIBRARY_DOOR.x + 1.4, z: ROOMS.school.cz + SCHOOL_LIBRARY_DOOR.z, yaw: -Math.PI / 2 });
+    const campus = campusDoor(id);
+    if (campus) {
+      const side = Math.sign(campus.x);
+      this.enter('school', { x: ROOMS.school.cx + campus.x - side * 1.4, z: ROOMS.school.cz + campus.z, yaw: side * Math.PI / 2 });
       return;
     }
     const b = BUILDINGS.find(x => x.id === id)!;
@@ -1046,6 +1196,7 @@ export class Game {
     this.hud.setClock(`${DAYS[this.day % 7]} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     this.hud.setDay(this.day + 1);
     this.progressUi.updateStars(this.progress.stars);
+    this.schoolUi.updatePeriod(schoolPeriod(this.minute).label, this.onCampus());
     this.hud.setStats(this.money, this.energy, this.hunger, this.happiness, this.study);
     let total = 0; this.cart.forEach(v => (total += v));
     this.hud.setCart(this.cart.size, total);

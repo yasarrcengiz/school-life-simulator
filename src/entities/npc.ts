@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Character } from './character';
-import type { NpcDef } from '../world/layout';
+import type { LocationId, NpcDef } from '../world/layout';
 
 function labelSprite(text: string, sub: string): THREE.Sprite {
   const cv = document.createElement('canvas');
@@ -25,7 +25,10 @@ export class Npc {
   readonly character: Character;
   readonly group = new THREE.Group();
   /** Dünya koordinatı. */
-  x: number; z: number; yaw: number;
+  x = 0; z = 0; yaw = 0;
+  loc: LocationId;
+  private mode: NpcDef['mode'];
+  private facing = 0;
   talking = false;
   private pathIdx = 0; private dirSign = 1; private pause = 0;
   private label: THREE.Sprite;
@@ -38,24 +41,38 @@ export class Npc {
       style: def.look.style, accessory: def.look.accessory, hairStyle: def.look.gender === 'girl' ? 'long' : 'short'
     });
     this.group.add(this.character.group);
-    this.x = origin.x + def.x; this.z = origin.z + def.z; this.yaw = def.facing;
-    if (def.path) this.path = def.path.map(([px, pz]) => [origin.x + (def.loc === 'town' ? 0 : 0) + px, origin.z + pz] as [number, number]);
+    this.loc = def.loc;
+    this.mode = def.mode;
     this.label = labelSprite(def.name, def.role);
     this.label.position.y = 3.0; this.label.visible = false;
     this.group.add(this.label);
-    this.group.position.set(this.x, def.mode === 'sit' ? (def.seatTop ?? 0.5) - 0.8 : 0, this.z);
-    this.group.rotation.y = this.yaw;
-    parent.add(this.group);
+    this.place(def, origin, parent);
   }
 
-  get blocking(): boolean { return this.def.mode !== 'sit'; }
+  place(spot: Pick<NpcDef, 'loc' | 'x' | 'z' | 'path'> & Partial<Pick<NpcDef, 'mode' | 'seatTop' | 'facing'>>,
+    origin: { x: number; z: number }, parent: THREE.Object3D): void {
+    this.loc = spot.loc;
+    this.mode = spot.mode ?? (spot.path ? 'walk' : 'stand');
+    this.facing = spot.facing ?? this.def.facing;
+    this.x = origin.x + spot.x;
+    this.z = origin.z + spot.z;
+    this.yaw = this.facing;
+    this.path = spot.path?.map(([x, z]) => [origin.x + x, origin.z + z]);
+    this.pathIdx = 0; this.dirSign = 1; this.pause = 0; this.speed = 0;
+    this.label.visible = false;
+    this.group.position.set(this.x, this.mode === 'sit' ? (spot.seatTop ?? 0.5) - 0.8 : 0, this.z);
+    this.group.rotation.y = this.yaw;
+    if (this.group.parent !== parent) parent.add(this.group);
+  }
+
+  get blocking(): boolean { return this.mode !== 'sit'; }
 
   update(dt: number, player: { x: number; z: number } | null): void {
     const dxp = player ? player.x - this.x : 0, dzp = player ? player.z - this.z : 0;
     const dp = player ? Math.hypot(dxp, dzp) : Infinity;
     this.label.visible = dp < 9;
     let moving = false;
-    if (this.def.mode === 'walk' && this.path && !this.talking) {
+    if (this.mode === 'walk' && this.path && !this.talking) {
       if (this.pause > 0) this.pause -= dt;
       else {
         const target = this.path[this.pathIdx];
@@ -77,11 +94,11 @@ export class Npc {
       this.speed = 0;
       // Konuşurken veya yakında ise oyuncuya dön; uzaktaysa ilk yönüne dön.
       if (this.talking || dp < 3.2) this.setYaw(Math.atan2(dxp, dzp), dt, 6);
-      else if (this.def.mode !== 'walk') this.setYaw(this.def.facing, dt, 3);
+      else if (this.mode !== 'walk') this.setYaw(this.facing, dt, 3);
     }
     this.group.position.x = this.x; this.group.position.z = this.z;
     this.group.rotation.y = this.yaw;
-    this.character.update(dt, { speed: this.speed, running: false, grounded: true, vy: 0, riding: false, seated: this.def.mode === 'sit' });
+    this.character.update(dt, { speed: this.speed, running: false, grounded: true, vy: 0, riding: false, seated: this.mode === 'sit' });
   }
 
   private setYaw(target: number, dt: number, rate: number): void {

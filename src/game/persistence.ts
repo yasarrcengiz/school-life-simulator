@@ -1,5 +1,7 @@
 import { BADGE_IDS, EXPLORATION_PLACES, REWARDS } from '../core/progress';
 import type { BadgeId } from '../core/progress';
+import { FRIEND_LEVEL_MAX, STUDENTS } from '../core/school';
+import type { FriendLevels } from '../core/school';
 import type { Giver, Quest } from '../core/quests';
 import { DEFAULT_APPEARANCE } from '../entities/character';
 import type { Appearance } from '../entities/character';
@@ -27,6 +29,7 @@ export interface SaveData {
   badges: BadgeId[];
   visited: string[];
   flags: string[];
+  friendships?: FriendLevels;
   cart: string[];
   bike: { x: number; z: number; rotation: number; riding: boolean };
   quests: Record<Giver, Pick<Quest, 'state' | 'progress'>>;
@@ -78,6 +81,12 @@ export function loadSave(): SaveData | null {
     return { state: choice(q.state, ['offered', 'active', 'done', 'claimed'], 'offered'), progress: Math.floor(number(q.progress, 0)) };
   };
   const bike = object(s.bike);
+  const storedFriends = object(s.friendships);
+  const friendships: FriendLevels = {};
+  for (const id of STUDENTS) {
+    const value = Math.floor(number(storedFriends[id], 0, 0, FRIEND_LEVEL_MAX));
+    if (value) friendships[id] = value;
+  }
   const locs: LocationId[] = ['town', ...Object.keys(ROOMS) as (keyof typeof ROOMS)[]];
   const shots = Math.floor(number(s.shots, 0));
   return {
@@ -92,6 +101,7 @@ export function loadSave(): SaveData | null {
     badges: BADGE_IDS.filter(id => strings(s.badges).includes(id)),
     visited: EXPLORATION_PLACES.filter(id => strings(s.visited).includes(id)),
     flags: strings(s.flags).filter(flag => flag.startsWith(day + ':')),
+    ...(s.friendships === undefined ? {} : { friendships }),
     cart: strings(s.cart),
     bike: { x: number(bike.x, -12, -TOWN_BOUND, TOWN_BOUND), z: number(bike.z, 11, -TOWN_BOUND, TOWN_BOUND),
       rotation: number(bike.rotation, Math.PI / 2, -Math.PI, Math.PI), riding: bike.riding === true },

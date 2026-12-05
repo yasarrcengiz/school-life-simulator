@@ -37,6 +37,13 @@ Render: Static Site, `render.yaml` otomatik okunur (build `npm ci && npm run bui
 - Sınıfın sol kapısından okul kütüphanesine geç. Okuma masasında üç kısa metin ve okuduğunu anlama soruları var.
 - Başarılı bir etkinlik ilk tamamlandığında günlük ders puanı ve para ödülü verir. Aynı gün pratik yapmaya devam edebilirsin. Ödüller otomatik oyuna kaydedilir.
 
+## Okul ve arkadaşlık
+
+- Sınıf 5-A’nın yan kapılarından fen sınıfına, dil sınıfına, kütüphaneye, kantine ve teneffüs salonuna geçebilirsin. Yeni sınıfların kendi etkinlik masaları var.
+- **Okul ve arkadaşlar** düğmesi günün derslerini ve teneffüs saatlerini gösterir. Okuldayken bir sonraki zili bekleyebilirsin. Öğrenciler ders, teneffüs, öğle arası ve okul çıkışında yer değiştirir.
+- Dört sınıf arkadaşının kendi ilgi alanı ve yardım görevi var. Sohbet, görev ve birlikte oynamak arkadaşlığı güçlendirir. Arkadaşlık seviyeleri kaydedilir.
+- Teneffüs salonunda renk bayrağı oyununu takım olarak ya da dostluk yarışı şeklinde oynayabilirsin. Cumanın son teneffüsünde sınıf kutlaması var. Kantinden alınan yiyecekler tokluğu artırır.
+
 ## Kontroller
 - Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera, M harita. Fare: tıkla = kamera döndür.
 - Mobil: sol altta yön tuşu (çapraz dahil), boş yerde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ, ETKİLEŞ, 📷, 🗺️.
@@ -53,4 +60,4 @@ legacy/      Eski prototipler (derlemeye dahil değil)
 ```
 
 ## Henüz yapılmadı
-Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, NPC'lerin günlük rutinleri (şimdilik sabit ya da yürüyüş döngüsü). Modeller prosedürel voxel kutulardır.
+Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, okul dışındaki NPC'lerin ayrıntılı günlük rutinleri. Modeller prosedürel voxel kutulardır.

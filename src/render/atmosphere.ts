@@ -37,8 +37,8 @@ export class Atmosphere {
     this.sun.position.copy(focus).addScaledVector(dir, 70);
     this.sun.target.position.copy(focus);
     this.sun.color.copy(C(0xaec4ff)).lerp(C(0xfff0d2), day).lerp(C(0xffb070), dusk * 0.7);
-    this.sun.intensity = indoors ? 0 : lerp(0.35, 3.1, day);
-    this.hemi.intensity = indoors ? 0.95 : lerp(0.55, 2.0, day);
+    this.sun.intensity = indoors ? 0 : lerp(0.55, 3.1, day);
+    this.hemi.intensity = indoors ? 0.95 : lerp(0.85, 2.0, day);
     this.hemi.color.copy(C(0x6a7fb0)).lerp(C(0xdff4ff), day);
     this.hemi.groundColor.copy(C(0x1d2a1d)).lerp(C(0x65734a), day);
     void this.tmp;

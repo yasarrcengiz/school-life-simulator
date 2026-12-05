@@ -8,39 +8,35 @@ npm install
 npm run dev        # geliştirme
 npm run build      # üretim derlemesi (tsc + vite)
 npm run preview    # derlemeyi yerelde aç
-npm test           # çarpışma + dünya erişilebilirlik testleri
+npm test           # birim testleri (çarpışma, trafik, basketbol, görevler, yarış, yerleşim)
 ```
+Render: Static Site, `render.yaml` otomatik okunur (build `npm ci && npm run build`, publish `dist`). `package-lock.json` repoda olmalı.
 
-## Render'a dağıtım
-Static Site; `render.yaml` otomatik okunur: build `npm ci && npm run build`, publish `dist`. (`package-lock.json` repoda olmalı.)
+## Oynanış
+- **Giriş ekranı:** ad, cinsiyet, kıyafet (tişört/kazak/okul önlüğü/elbise), kıyafet-ten-saç renkleri, saç stili, aksesuar. Canlı 3D önizleme, seçimler tarayıcıda hatırlanır.
+- **NPC'ler (18):** Anne, Baba, Ayşe Öğretmen, sınıf arkadaşları, antrenör, kasiyer, trafik polisi, postacı, yarış görevlisi vb. Hepsiyle seçenekli diyalog kurulur (E, 1-3 tuşları veya dokunma).
+- **Günlük görevler:** Anne ve Baba her gün yeni görev verir. Hedef ve ödül her 2 günde bir artar; yarış görevinde istenen sıra yükselir. Ödül için görev sahibiyle konuşulur.
+- **Öğretmenin günün sorusu:** 5. sınıf düzeyi işlem sorusu; doğru cevap ders puanı ve para verir.
+- **Basketbol:** Spor salonunda topu al, potaya bak (nişan yeşile döner), E ile şut at. Gerçek fizik: yerçekimi, sekme, panya ve halka çarpması, sayı algılama. Yakından atmak kolay, uzaktan zor.
+- **Bisiklet yarışı:** Kendi bisikletinle Yarış Görevlisi Selin ile konuş. 2 tur, 3 rakip, geri sayım, sıra göstergesi, ödül (1.: ₺100…). Rakipler günler geçtikçe hızlanır, çite çarparsan zaman kaybedersin.
+- **Bank:** Yaklaşıp E ile otur; enerji azar azar dolar.
+- **Harita (M / 🗺️):** Yollar, binalar, pist ve konumun/yönün. Binadaysan kapı konumu gösterilir.
+- **Trafik:** Kavşakta ve okul geçidinde trafik ışıkları (araçlara bağlı), yaya geçidi ve yaya ışığı, dur çizgileri, tabelalar, yol yazıları. Araçlar yürüme/koşma/bisikletten hızlıdır (13.5–15.5), kırmızıda durur, kuyruk olur, yayaya frenler.
 
 ## Kontroller
-- Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera (3. / 1. şahıs). Tıkla → fare kamerayı döndürür (ESC bırakır). Fare kilitli değilken sürükleyerek de döndürülür.
-- Mobil: sol altta yön tuşu (D-pad/joystick, çapraz dahil), ekranın boş yerinde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ (aç/kapa), ETKİLEŞ, kamera.
+- Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera, M harita. Fare: tıkla = kamera döndür.
+- Mobil: sol altta yön tuşu (çapraz dahil), boş yerde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ, ETKİLEŞ, 📷, 🗺️.
 
 ## Mimari
 ```
-src/
-  core/collision.ts     Saf çarpışma motoru (AABB, silindir, kayma, basamak, ışın)
-  core/input.ts         Klavye, fare, dokunmatik D-pad, çok parmaklı bakış
-  world/layout.ts       Şehir ve iç mekan düzeni (yalnızca veri)
-  world/colliders.ts    Aynı veriden çarpışma dünyası kurar
-  render/               Dokular, birleştirilmiş (batched) voxel geometri, şehir, iç mekan, gün/gece
-  entities/             Eklemli karakter, bisiklet, trafik
-  game/                 Oyun döngüsü, kamera, etkileşimler, HUD
-tests/                  Vitest: çarpışma ve erişilebilirlik testleri
-legacy/                 Eski prototipler (silinmedi, derlemeye dahil değil)
+src/core/    collision (AABB, kayma, ışın) · trafficSim · ball (basketbol fiziği) · quests · race · input
+src/world/   layout (şehir, iç mekan, pist, trafik, NPC verisi) · colliders
+src/render/  materials (doku + birleştirilmiş geometri) · town · roadside · interiors · atmosphere
+src/entities/ character (görünüm seçenekleri, oturma pozu) · npc · bike · traffic
+src/game/    game (ana döngü) · dialogues/dialogueUi · mapUi · creator · hud
+tests/       Vitest: 79 test
+legacy/      Eski prototipler (derlemeye dahil değil)
 ```
 
-## Durum (1. aşama tamamlandı)
-- Dokulu voxel şehir, gölgeler, gün/gece döngüsü, sis, bulut, uzak tepeler
-- Çarpışma: binalar, ağaçlar, banklar, lambalar, çit, iç mekan duvarları ve mobilyaları; duvar boyunca kayma; alçak engellere çıkma
-- Bina giriş/çıkışları (ev, market, okul, spor salonu): E ile gir, kapı boşluğundan yürüyerek çık
-- Eklemli karakter animasyonları: bekleme, yürüme, koşma, zıplama, bisiklet
-- Market (raf → sepet → kasa), ev (uyku, ders, konsol), okul panosu, spor ekipmanları
-- Bisiklet ve trafik (araca çarpma)
-
-## Yol haritası (henüz yapılmadı)
-2. Geniş şehir haritası · 3. Daha detaylı iç mekanlar ve etkileşimli mobilyalar (TV, bilgisayar uygulaması) · 4. Market sepet arayüzü, miktar · 5. Gelişmiş trafik/fizik · 6. NPC, diyalog, rutin, görevler · 7. 5.–8. sınıf ilerlemesi · 8. Kayıt/yükleme
-
-Modeller şimdilik prosedürel voxel kutulardır; ileride optimize glTF varlıklarıyla değiştirilebilir.
+## Henüz yapılmadı
+Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, kayıt/yükleme, NPC'lerin günlük rutinleri (şimdilik sabit ya da yürüyüş döngüsü). Modeller prosedürel voxel kutulardır.

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { distToBox } from '../src/core/collision';
 import { buildRoomCollision, buildTownCollision } from '../src/world/colliders';
 import {
-  BUILDINGS, ROOMS, TOWN_BOUND, SPAWN_TOWN, TREES, roomEntry, InteriorId
+  BUILDINGS, ROOMS, TOWN_BOUND, SPAWN_TOWN, TREES, roomEntry, InteriorId, RACE
 } from '../src/world/layout';
 import type { CollisionWorld } from '../src/core/collision';
 
@@ -77,8 +77,15 @@ describe('Şehir', () => {
 
   it('haritanın büyük çoğunluğu birbirine bağlı (kapalı cep yok)', () => {
     let free = 0;
+    const inf = RACE.inner; // iç saha bilerek çitle kapalı
     for (let j = 0; j < fl.nz; j++) for (let i = 0; i < fl.nx; i++) {
-      if (!town.collidesAt(-b + i * step, -b + j * step, 0, R)) free++;
+      const x = -b + i * step, z = -b + j * step;
+      if (x > inf.minX && x < inf.maxX && z > inf.minZ && z < inf.maxZ) continue;
+      if (!town.collidesAt(x, z, 0, R)) free++;
+    }
+    for (let j = 0; j < fl.nz; j++) for (let i = 0; i < fl.nx; i++) {
+      const x = -b + i * step, z = -b + j * step;
+      if (x > inf.minX && x < inf.maxX && z > inf.minZ && z < inf.maxZ) fl.seen[j * fl.nx + i] = 0;
     }
     let reachable = 0;
     for (let k = 0; k < fl.seen.length; k++) reachable += fl.seen[k];
@@ -131,6 +138,50 @@ describe.each(Object.keys(ROOMS) as InteriorId[])('İç mekan: %s', (id) => {
     for (const f of room.furniture) {
       expect(Math.abs(f.x) + f.w / 2).toBeLessThanOrEqual(room.w / 2);
       expect(Math.abs(f.z) + f.d / 2).toBeLessThanOrEqual(room.d / 2);
+    }
+  });
+});
+
+import { NPCS, TRACK_FENCES, SIGNS, TRAFFIC_POLES } from '../src/world/layout';
+
+describe('Yarış pisti ve NPC yerleşimi', () => {
+  const town = buildTownCollision();
+  const b = TOWN_BOUND;
+  const fl = flood(town, SPAWN_TOWN.x, SPAWN_TOWN.z, [-b, b, -b, b], 0.4);
+
+  it('pistteki başlangıç sıralarına şehirden yürüyerek (giriş boşluğundan) ulaşılır', () => {
+    for (const s of RACE.slots) {
+      expect(town.collidesAt(s.x, s.z, 0, 0.65)).toBe(false); // bisikletle de sığar
+      expect(fl.reach(s.x, s.z, 0.5)).toBe(true);
+    }
+  });
+  it('pist boyunca (orta çizgi) serbest ve ulaşılabilir; iç saha çitlerle kapalı', () => {
+    for (const w of RACE.waypoints) { expect(town.collidesAt(w.x, w.z, 0, 0.65)).toBe(false); expect(fl.reach(w.x, w.z, 0.5)).toBe(true); }
+    const cx = (RACE.inner.minX + RACE.inner.maxX) / 2, cz = (RACE.inner.minZ + RACE.inner.maxZ) / 2;
+    expect(fl.reach(cx, cz, 0.5)).toBe(false);
+  });
+  it('pistin giriş boşluğu bisiklet için yeterince geniş', () => {
+    const gx = (RACE.gapX[0] + RACE.gapX[1]) / 2;
+    expect(town.collidesAt(gx, RACE.outer.maxZ, 0, 0.65)).toBe(false);
+    expect(RACE.gapX[1] - RACE.gapX[0]).toBeGreaterThan(3);
+  });
+  it('pist çitleri ve tabela/direkler birbirine ve kaldırım yoluna engel olmuyor', () => {
+    for (const p of [...TRAFFIC_POLES, ...SIGNS]) expect(Math.abs(p.x) > 6.6 || Math.abs(p.z) > 6.6).toBe(true);
+    expect(TRACK_FENCES.length).toBeGreaterThan(8);
+  });
+  it.each(NPCS.filter(n => n.loc === 'town').map(n => [n.id, n] as const))('şehir NPC %s engelin içinde doğmuyor, yürüyüş noktaları serbest', (_i, n) => {
+    if (n.mode !== 'sit') expect(town.collidesAt(n.x, n.z, 0, 0.45)).toBe(false);
+    for (const [x, z] of n.path ?? []) expect(town.collidesAt(x, z, 0, 0.45)).toBe(false);
+    if (n.path) { const [a, c] = n.path; for (let t = 0; t <= 1; t += 0.02) expect(town.collidesAt(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, 0, 0.45)).toBe(false); }
+  });
+  it.each(NPCS.filter(n => n.loc !== 'town').map(n => [n.id, n] as const))('iç mekan NPC %s odanın içinde ve engelsiz', (_i, n) => {
+    const room = ROOMS[n.loc as InteriorId], w = buildRoomCollision(room);
+    expect(Math.abs(n.x)).toBeLessThan(room.w / 2); expect(Math.abs(n.z)).toBeLessThan(room.d / 2);
+    if (n.mode === 'stand') expect(w.collidesAt(room.cx + n.x, room.cz + n.z, 0, 0.45)).toBe(false);
+    if (n.mode === 'stand') {
+      // Oyuncu NPC'nin yanına gelebilmeli
+      const e = roomEntry(room), f = flood(w, e.x, e.z, [room.cx - room.w / 2 - 1, room.cx + room.w / 2 + 1, room.cz - room.d / 2 - 1, room.cz + room.d / 2 + 2], 0.2, (_x, z) => z > room.cz + room.d / 2 - 0.1);
+      expect(f.reach(room.cx + n.x, room.cz + n.z, 2.4)).toBe(true);
     }
   });
 });

@@ -7,7 +7,10 @@ export class Input {
   private padX = 0; private padZ = 0;
   runToggle = false;
   lookX = 0; lookY = 0;
-  jumpQueued = false; interactQueued = false; camQueued = false;
+  jumpQueued = false; interactQueued = false; camQueued = false; mapQueued = false; escQueued = false;
+  digits: number[] = [];
+  /** Oyun dışı (giriş ekranı gibi) metin girişi sırasında oyun tuşlarını yok say. */
+  enabled = true;
   private lookPointer: number | null = null;
   private lx = 0; private ly = 0;
   private dragMoved = false;
@@ -15,11 +18,15 @@ export class Input {
 
   constructor(private canvas: HTMLElement) {
     addEventListener('keydown', e => {
+      if (!this.enabled || (e.target instanceof HTMLInputElement)) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'KeyE') this.interactQueued = true;
       if (e.code === 'KeyC') this.camQueued = true;
+      if (e.code === 'KeyM') this.mapQueued = true;
+      if (e.code === 'Escape') this.escQueued = true;
+      if (/^(Digit|Numpad)[1-9]$/.test(e.code)) this.digits.push(Number(e.code.slice(-1)));
       if (e.code === 'Space') this.jumpQueued = true;
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
@@ -94,6 +101,7 @@ export class Input {
     on('[data-action=jump]', () => { this.jumpQueued = true; });
     on('[data-action=use]', () => { this.interactQueued = true; });
     on('[data-action=cam]', () => { this.camQueued = true; });
+    on('[data-action=map]', () => { this.mapQueued = true; });
     on('[data-action=run]', () => {
       this.runToggle = !this.runToggle;
       document.querySelector('[data-action=run]')?.classList.toggle('active', this.runToggle);

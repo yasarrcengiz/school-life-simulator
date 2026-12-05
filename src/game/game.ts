@@ -2,18 +2,26 @@ import * as THREE from 'three';
 import { CollisionWorld, distToBox } from '../core/collision';
 import type { Box } from '../core/collision';
 import { Input } from '../core/input';
+import { BallSim, BALL_R, shoot as shootBall } from '../core/ball';
+import { QuestBoard } from '../core/quests';
+import type { Giver, QuestEvent } from '../core/quests';
+import { CHECKPOINTS, PlayerRace, Racer, makeRacers, pathPoint, placeOf, prizeFor, stepRacer } from '../core/race';
 import { Atmosphere } from '../render/atmosphere';
 import { buildRoom } from '../render/interiors';
 import { buildTown } from '../render/town';
 import type { TownScene } from '../render/town';
-import { Character } from '../entities/character';
+import { Appearance, Character, DEFAULT_APPEARANCE } from '../entities/character';
 import { Bike } from '../entities/bike';
+import { Npc, NPC_RADIUS } from '../entities/npc';
 import { Traffic } from '../entities/traffic';
 import { buildRoomCollision, buildTownCollision } from '../world/colliders';
 import {
-  ActionId, BENCHES, BUILDINGS, InteriorId, LocationId, PRODUCTS, ROOMS, SPAWN_TOWN, TOWN_BOUND, roomEntry
+  ActionId, BALL_SPAWN, BENCHES, BUILDINGS, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SPAWN_TOWN, TOWN_BOUND, roomEntry
 } from '../world/layout';
 import { Hud } from './hud';
+import { DialogueUi } from './dialogueUi';
+import { buildDialogue } from './dialogues';
+import { MapUi } from './mapUi';
 
 interface Interaction {
   name: string;
@@ -31,16 +39,15 @@ interface Location {
   indoors: boolean;
 }
 
+interface RacerView { char: Character; bike: Bike; group: THREE.Group }
+type RaceState = 'idle' | 'countdown' | 'racing' | 'finished';
+
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const LOC_NAMES: Record<LocationId, string> = {
   town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu'
 };
-const QUESTS = [
-  ['İlk okul günü', 'Evden çık ve okula git. Kapının önünde E tuşuna bas.'],
-  ['Alışveriş zamanı', 'Markete git, raflardan ürün seç ve kasada ödeme yap.'],
-  ['Eve dön', 'Eve gidip yatağında dinlen veya ders çalış.'],
-  ['Serbest gün', 'Şehri keşfet: bisiklete bin, spor yap, ders çalış.']
-];
+const BENCH_TOP = 0.54;
+const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
@@ -49,12 +56,16 @@ export class Game {
   private atmosphere: Atmosphere;
   private input: Input;
   private hud = new Hud();
+  private dialogue = new DialogueUi();
+  private map = new MapUi();
   private town: TownScene;
   private traffic = new Traffic();
+  private appearance: Appearance = { ...DEFAULT_APPEARANCE };
   private character: Character;
   private bike = new Bike();
   private locations = {} as Record<LocationId, Location>;
   private loc: Location;
+  private mode: 'creator' | 'play' = 'creator';
 
   // Oyuncu
   private px = 0; private py = 0; private pz = 0;
@@ -63,39 +74,44 @@ export class Game {
   private facing = 0;
   private riding = false;
   private crashCd = 0;
+  private seat: { idx: number; since: number } | null = null;
 
   // Kamera
   private yaw = 0; private pitch = -0.28;
   private firstPerson = false;
   private camTarget = new THREE.Vector3();
   private camDist = 6.5;
+  private creatorAngle = 0.6;
 
   // Durum
   private money = 150; private energy = 100; private hunger = 85; private happiness = 70; private study = 0;
-  private minute = 420; private day = 0; private quest = 0;
+  private minute = 420; private day = 0;
   private cart = new Map<string, number>();
+  private board = new QuestBoard();
+  private flags = new Set<string>();
+
+  // Dünya
+  private npcs: Npc[] = [];
+  private currentNpc: Npc | null = null;
+  private ballSim: BallSim;
+  private ballMesh: THREE.Mesh;
+  private ballHeld = false;
+  private shots = 0; private made = 0;
+  private racers: Racer[] = [];
+  private racerViews: RacerView[] = [];
+  private raceState: RaceState = 'idle';
+  private raceT = 0; private raceCd = 0; private raceClean = 0; private lastCd = 4;
+  private playerRace = new PlayerRace();
+  private clock = 0;
 
   private transitionUntil = 0;
   private last = performance.now();
   private currentInteraction: Interaction | null = null;
   private bikeSpot = { x: -12, z: 11 };
-  private npcs: { name: string; role: string; x: number; z: number; group: THREE.Group; dialogue: string[] }[] = [];
-  private dayQuestIndex = -1;
-  private lastQuestDay = -1;
-  private claimedNpcTasks = new Set<string>();
-  private basketball: THREE.Mesh | null = null;
-  private ballHeld = false;
-  private ballVelocity = new THREE.Vector3();
-  private sittingUntil = 0;
-  private raceActive = false;
-  private raceProgress = 0;
-  private raceOpponentProgress = 0;
-  private raceOpponent: THREE.Group | null = null;
-  private mapOpen = false;
-  private playerName = 'Öğrenci';
 
-  constructor(private canvas: HTMLCanvasElement, config: { name?: string; gender?: string; shirt?: number; pants?: number; hair?: number; accessory?: string } = {}) {
+  constructor(private canvas: HTMLCanvasElement) {
     const coarse = matchMedia('(pointer:coarse)').matches;
+    if (coarse) document.body.classList.add('touch');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
@@ -104,8 +120,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(65, 1, 0.1, 520);
     this.atmosphere = new Atmosphere(this.scene, coarse ? 1024 : 2048);
     this.input = new Input(canvas);
-    this.playerName = config.name || 'Öğrenci';
-    this.character = new Character(config.shirt ?? 0x3979b9, config.pants ?? 0x28364a, 0xe5b88f, config.hair ?? 0x49352c, config.accessory || 'none', config.gender || 'boy');
+    this.input.enabled = false;
+    this.character = new Character(this.appearance);
 
     // Şehir
     this.town = buildTown();
@@ -132,110 +148,99 @@ export class Game {
         }))
       };
     }
-    // Şehir etkileşimleri: bina kapıları + bisiklet
+    // Şehir etkileşimleri: bina kapıları, bisiklet, bankar
     for (const b of BUILDINGS) {
-      this.locations.town.interactions.push({
-        name: b.doorName, x: b.doorX, z: b.doorZ, reach: 2.6, run: () => this.enter(b.id)
-      });
+      this.locations.town.interactions.push({ name: b.doorName, x: b.doorX, z: b.doorZ, reach: 2.6, run: () => this.enter(b.id) });
     }
-    this.locations.town.interactions.push({ name: 'Bisiklet yarışı', x: -32, z: -28, reach: 3.2, run: () => this.startRace() });
-    for (const b of BENCHES) this.locations.town.interactions.push({ name: 'Bankta otur', x: b.x, z: b.z, reach: 1.8, run: () => this.sitBench() });
-    this.locations.town.interactions.push({
-      name: 'Bisiklet', x: this.bikeSpot.x, z: this.bikeSpot.z, reach: 2.4, run: () => this.mountBike()
+    this.locations.town.interactions.push({ name: 'Bisiklet', x: this.bikeSpot.x, z: this.bikeSpot.z, reach: 2.4, run: () => this.mountBike() });
+    BENCHES.forEach((b, i) => {
+      if (i === 0) return; // 0. bankta Hasan Amca oturuyor
+      this.locations.town.interactions.push({
+        name: 'Bankta otur', x: b.x, z: b.z, reach: 1.7,
+        box: { minX: b.x - 1.5, maxX: b.x + 1.5, minZ: b.z - 0.45, maxZ: b.z + 0.45, bottom: 0, top: 1 }, run: () => this.sit(i)
+      });
     });
     this.bike.group.position.set(this.bikeSpot.x, 0, this.bikeSpot.z);
     this.bike.group.rotation.y = Math.PI / 2;
-    this.createNpcs();
-    this.createRaceOpponent();
-    this.createBasketball();
-    this.createTownSignals();
-    this.installMap();
-    this.installControls();
-    this.refreshDailyQuest();
+
+    // NPC'ler: kendi mekanının grubuna eklenir (başka yerdeyken görünmez)
+    for (const def of NPCS) {
+      const loc = this.locations[def.loc];
+      const origin = def.loc === 'town' ? { x: 0, z: 0 } : { x: ROOMS[def.loc as InteriorId].cx, z: ROOMS[def.loc as InteriorId].cz };
+      this.npcs.push(new Npc(def, origin, loc.group));
+    }
+
+    // Basketbol
+    const sr = ROOMS.sports;
+    this.ballSim = new BallSim({ cx: sr.cx, cz: sr.cz, w: sr.w, d: sr.d }, BALL_SPAWN.x, BALL_SPAWN.z);
+    this.ballMesh = this.makeBall();
+    this.locations.sports.group.add(this.ballMesh);
+    this.addHoopRing();
+
+    // Yarış rakipleri (görünmez başlar)
+    for (let i = 0; i < 3; i++) {
+      const looks = [{ shirt: 0xd34f43, hair: 0x2a2018 }, { shirt: 0x3d7fc9, hair: 0xd6a64c }, { shirt: 0x44a36b, hair: 0x171717 }][i];
+      const char = new Character({ shirt: looks.shirt, hair: looks.hair, style: 'hoodie', accessory: 'cap' });
+      const bike = new Bike();
+      const group = new THREE.Group(); group.add(bike.group, char.group); group.visible = false;
+      this.locations.town.group.add(group);
+      this.racerViews.push({ char, bike, group });
+    }
 
     this.loc = this.locations.town;
     this.px = SPAWN_TOWN.x; this.pz = SPAWN_TOWN.z; this.yaw = SPAWN_TOWN.yaw; this.facing = 0;
+    this.character.group.position.set(this.px, 0, this.pz);
     this.snapCamera();
     this.resize();
     addEventListener('resize', () => this.resize());
     addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
-    this.hud.toast('Okul hayatına hoş geldin! Evden çıkıp okula git.');
     this.refreshHud(true);
     requestAnimationFrame(t => this.frame(t));
   }
 
+  /* ------------------------------ Giriş ekranı ------------------------------ */
 
-  private makeNpc(name: string, role: string, x: number, z: number, shirt: number, dialogue: string[], location: LocationId = 'town'): void {
-    const g = new THREE.Group();
-    const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
-    const part = (w:number,h:number,d:number,c:number,y:number) => { const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c)); m.position.y=y; m.castShadow=true; g.add(m); };
-    part(.72,.9,.42,shirt,1.25); part(.62,.62,.62,0xe5b88f,2.02); part(.66,.22,.66,0x49352c,2.43);
-    part(.22,.72,.24,0x28364a,.48);
-    const pos = location === 'town' ? new THREE.Vector3(x,0,z) : new THREE.Vector3(ROOMS[location as InteriorId].cx+x,0,ROOMS[location as InteriorId].cz+z);
-    g.position.copy(pos); this.scene.add(g);
-    this.npcs.push({name,role,x:pos.x,z:pos.z,group:g,dialogue});
-    const target = location === 'town' ? this.locations.town : this.locations[location];
-    target.interactions.push({name:`${name} ile konuş`,x:pos.x,z:pos.z,reach:2.7,run:()=>this.talkNpc(name)});
-  }
-
-  private createNpcs(): void {
-    this.makeNpc('Anne','Anne',-5,1,0xc85f83,['Hoş geldin! Bugün marketten ekmek alır mısın?','Harika iş çıkardın. Ailemiz sana güveniyor.','Dinlenmeyi de unutma, enerji çok önemli.'],'home');
-    this.makeNpc('Baba','Baba',5,1,0x3979b9,['Bisikletini temiz tut. Bugün küçük bir görevim var.','Şehirdeki tabelaları kontrol et, dikkatli ol.','Yarışta kendine güven ama güvenliği unutma.'],'home');
-    this.makeNpc('Öğretmen','Öğretmen',0,-6,0x4a8a65,['Derse hoş geldin! Tahtayı inceleyip bir öğrenme puanı kazanabilirsin.','Soru sormaktan çekinme. Öğrenmenin yolu meraktan geçer.'], 'school');
-    this.makeNpc('Zeynep','Öğrenci',-5,1,0xd96a88,['Merhaba! Bahçede oyun oynayalım mı?','Basketbol oynamayı seviyorum!'], 'school');
-    this.makeNpc('Mert','Öğrenci',5,1,0x477e9d,['Bisiklet yarışına katıldın mı? Çok eğlenceli!','Bugün spor salonunda görüşürüz.'], 'school');
-    this.makeNpc('Antrenör','Antrenör',-5,3,0x3d8c73,['Basketbol topunu al, potaya yaklaş ve E ile atış yap.','Güzel atış! Biraz daha yukarı nişan al.'], 'sports');
-    this.makeNpc('Can','Yarışçı',-36,-28,0xc47b3b,['Yarışa hazır mısın? Bisikletine bin ve benimle kapış!']);
-    this.makeNpc('Komşu','Şehir sakini',30,16,0x6d8eaa,['Merhaba! Şehrimizdeki yaya geçitlerini kullanmayı unutma.']);
-    this.makeNpc('Bisikletçi','Şehir sakini',-34,34,0x4e9872,['Bisiklet yarışına katılmak için yarış alanına git.']);
-    this.makeNpc('Esnaf','Şehir sakini',17,-20,0xb47a42,['Market alışverişinden sonra enerjini kontrol etmeyi unutma.']);
-    this.npcs.forEach(n => { if (n.role !== 'Anne' && n.role !== 'Baba' && n.role !== 'Öğretmen' && n.role !== 'Öğrenci' && n.role !== 'Antrenör' && n.role !== 'Yarışçı') return; });
+  /** Karakter oluşturucudan canlı önizleme. */
+  setAppearance(a: Appearance): void {
+    this.appearance = { ...a };
+    this.scene.remove(this.character.group);
+    this.character = new Character(this.appearance);
+    this.scene.add(this.character.group);
+    const pos = this.mode === 'creator' ? Game.PREVIEW : { x: this.px, z: this.pz };
+    this.character.group.position.set(pos.x, this.mode === 'creator' ? 0 : this.py, pos.z);
+    this.character.group.rotation.y = this.mode === 'creator' ? 0 : this.facing;
+    this.hud.setPlayer(a.name);
   }
 
-  private talkNpc(name: string): void {
-    const npc=this.npcs.find(n=>n.name===name); if(!npc) return;
-    const line=npc.dialogue[this.day % npc.dialogue.length];
-    this.hud.toast(`${name}: “${line}”`);
-    if (name==='Anne' || name==='Baba') {
-      const key=`${this.day}:${name}`; if(this.claimedNpcTasks.has(key)){this.hud.toast(`${name}: Bugünkü görevimizi zaten tamamladın. Yarın yeni bir görevim olacak!`);return;}
-      this.claimedNpcTasks.add(key); const reward=15+this.day*5; this.money+=reward; this.hud.toast(`${name}: ${line} Görev tamamlandı! +₺${reward}`);
-    } else if (name==='Öğretmen') { this.study++; }
+  start(): void {
+    this.mode = 'play';
+    this.input.enabled = true;
+    document.body.classList.remove('creating');
+    this.camera.clearViewOffset();
+    this.facing = 0; this.yaw = SPAWN_TOWN.yaw; this.pitch = -0.28;
+    this.snapCamera();
+    this.board.sync(this.day);
+    this.hud.toast(`Hoş geldin ${this.appearance.name}! Anne ve Baba'dan görev alabilirsin. Harita için M.`);
+    this.hud.setPlayer(this.appearance.name);
+    this.canvas.focus?.();
   }
 
-  private createRaceOpponent(): void {
-    const g=new THREE.Group(); const frame=new THREE.MeshStandardMaterial({color:0xd34f43}); const rubber=new THREE.MeshStandardMaterial({color:0x20252b});
-    for(const z of [-.8,.8]){const w=new THREE.Mesh(new THREE.TorusGeometry(.38,.07,8,18),rubber);w.position.set(0,.42,z);g.add(w);}
-    const bar=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,1.45),frame);bar.position.y=.75;g.add(bar);
-    const rider=new THREE.Mesh(new THREE.BoxGeometry(.5,.85,.38),new THREE.MeshStandardMaterial({color:0xc47b3b}));rider.position.set(0,1.35,0);g.add(rider);
-    g.position.set(-36,0,-30);this.scene.add(g);this.raceOpponent=g;
+  /** Önizleme noktası: evden/ağaçlardan uzak açık çimen (kamera hiçbir şeyin içinden geçmesin). */
+  private static readonly PREVIEW = { x: -40, z: 12 };
+
+  private updateCreator(dt: number): void {
+    const pp = Game.PREVIEW;
+    this.creatorAngle += dt * 0.55;
+    const a = this.creatorAngle, d = 5.4;
+    this.camera.position.set(pp.x + Math.sin(a) * d, 2.5, pp.z + Math.cos(a) * d);
+    this.camera.lookAt(pp.x, 1.35, pp.z);
+    const w = innerWidth, h = innerHeight;
+    if (w / h > 1) this.camera.setViewOffset(w, h, w * 0.17, 0, w, h);
+    else this.camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+    this.character.group.position.set(pp.x, 0, pp.z);
+    this.character.group.rotation.y = 0;
+    this.character.update(dt, { speed: 0, running: false, grounded: true, vy: 0, riding: false });
   }
-  private createBasketball(): void {
-    const mat=new THREE.MeshStandardMaterial({color:0xe87527,roughness:.8});
-    this.basketball=new THREE.Mesh(new THREE.SphereGeometry(.38,18,14),mat);
-    this.basketball.position.set(183,0.38,3); this.basketball.castShadow=true; this.scene.add(this.basketball);
-    this.locations.sports.interactions.push({name:'Basketbol topunu al / at',x:183,z:3,reach:2.2,run:()=>{ if(!this.ballHeld){this.ballHeld=true;this.basketball!.position.set(this.px, this.py+1.1,this.pz);this.hud.toast('Topu aldın. Potaya dönüp E tuşuyla atış yap!');}else this.shootBasketball(); }});
-  }
-  private shootBasketball(): void {
-    if(!this.basketball) return; this.ballHeld=false;
-    const dir=new THREE.Vector3(-Math.sin(this.yaw),.62,-Math.cos(this.yaw)).normalize();
-    this.basketball.position.set(this.px, this.py+1.5,this.pz); this.ballVelocity.copy(dir.multiplyScalar(11));
-    this.hud.toast('Şut! Potayı hedefle.');
-  }
-  private sitBench(): void { if(performance.now()<this.sittingUntil)return; this.sittingUntil=performance.now()+6000; this.energy=Math.min(100,this.energy+8); this.happiness=Math.min(100,this.happiness+3); this.character.group.position.y=this.py-.55; this.hud.toast('Bankta oturdun. 6 saniye boyunca enerjin yavaşça dolacak.'); }
-  private startRace(): void { if(!this.riding){this.hud.toast('Yarış için önce bisikletine bin!');return;} this.raceActive=true;this.raceProgress=0;this.hud.toast('Bisiklet yarışı başladı! Parkuru tamamla, rakipleri geç!'); }
-  private refreshDailyQuest(): void { const q=[['Anneye yardım','Annene selam ver ve aile görevini tamamla.'],['Okul hazırlığı','Öğretmeninle konuş ve ders puanı kazan.'],['Spor zamanı','Basketbol potasına isabetli bir atış yap.'],['Bisiklet ustası','Bisiklet yarışını tamamla.'],['Aile görevi','Babanın verdiği görevi tamamla.']]; const i=this.day%q.length; this.dayQuestIndex=i; this.lastQuestDay=this.day; this.quest=i; this.hud.setQuest(q[i][0],q[i][1]); }
-  private createTownSignals(): void {
-    const group=new THREE.Group(); const poleMat=new THREE.MeshStandardMaterial({color:0x303943});
-    for(const [x,z] of [[7.5,7.5],[-7.5,-7.5],[7.5,-7.5],[-7.5,7.5]]){const pole=new THREE.Mesh(new THREE.BoxGeometry(.16,3.5,.16),poleMat);pole.position.set(x,1.75,z);group.add(pole);const box=new THREE.Mesh(new THREE.BoxGeometry(.62,1.55,.42),poleMat);box.position.set(x,3.1,z);group.add(box);[0xff3939,0xffc928,0x39d878].forEach((c,i)=>{const l=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.45}));l.position.set(x,3.58-i*.48,z+.23);group.add(l);});}
-    this.scene.add(group);
-  }
-  private installMap(): void {
-    const panel=document.createElement('div');panel.id='mapPanel';panel.innerHTML='<strong>ŞEHİR HARİTASI</strong><span class="mapClose">M · Kapat</span><div class="mapCanvas"><i class="mapRoad"></i><b class="mapHome">🏠 Ev</b><b class="mapSchool">🏫 Okul</b><b class="mapMarket">🛒 Market</b><b class="mapSport">🏀 Spor</b><b class="mapRace">🚲 Yarış</b><em id="mapPlayer">📍</em></div><small>Konumun harita üzerinde güncellenir.</small>';
-    document.body.appendChild(panel); addEventListener('keydown',e=>{if(e.code==='KeyM'){this.mapOpen=!this.mapOpen;panel.classList.toggle('show',this.mapOpen);}});
-    this.mapPanel=panel;
-  }
-  private mapPanel: HTMLDivElement | null = null;
-  private installControls(): void { /* Klavye etkileşimleri Input sınıfından yönetilir. */ }
 
   /* ------------------------------ Döngü ------------------------------ */
 
@@ -251,64 +256,104 @@ export class Game {
     requestAnimationFrame(t => this.frame(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
+    this.clock += dt;
     this.update(dt, now);
     this.renderer.render(this.scene, this.camera);
   }
 
   private update(dt: number, now: number): void {
+    if (this.mode === 'creator') {
+      this.traffic.update(dt);
+      this.town.update(dt, this.traffic.sim.t);
+      for (const n of this.npcs) if (n.def.loc === 'town') n.update(dt, null);
+      this.updateCreator(dt);
+      this.atmosphere.update(this.minute, new THREE.Vector3(Game.PREVIEW.x, 0, Game.PREVIEW.z), false);
+      return;
+    }
+
     const busy = now < this.transitionUntil;
+    const talking = this.dialogue.isOpen;
+    const uiBlock = busy || talking || this.map.isOpen;
+
     // Bakış
     const look = this.input.consumeLook();
-    this.yaw -= look.x * 0.0026;
-    this.pitch = Math.max(-1.15, Math.min(0.5, this.pitch - look.y * 0.002));
+    if (!uiBlock) {
+      this.yaw -= look.x * 0.0026;
+      this.pitch = Math.max(-1.15, Math.min(0.5, this.pitch - look.y * 0.002));
+    }
+    // Tuş olayları
+    if (this.input.mapQueued) { this.input.mapQueued = false; if (!talking) this.map.toggle(); }
+    if (this.input.escQueued) { this.input.escQueued = false; if (this.map.isOpen) this.map.close(); else if (talking) this.dialogue.close(); }
+    if (this.input.digits.length) {
+      const ds = this.input.digits.splice(0);
+      if (talking) for (const d of ds) this.dialogue.choose(d - 1);
+    }
     if (this.input.camQueued) {
       this.input.camQueued = false;
       this.firstPerson = !this.firstPerson;
       this.hud.toast(this.firstPerson ? 'Birinci şahıs kamera' : 'Üçüncü şahıs kamera');
     }
-    if (this.input.jumpQueued) { this.input.jumpQueued = false; this.jumpBuf = 0.12; }
-    if (this.input.interactQueued) { this.input.interactQueued = false; if (!busy) this.interact(); }
-    if (this.basketball && !this.ballHeld) {
-      this.ballVelocity.y -= 9.8 * dt;
-      this.basketball.position.addScaledVector(this.ballVelocity, dt);
-      if (this.basketball.position.y < 0.35) { this.basketball.position.y = 0.35; this.ballVelocity.y *= -0.48; this.ballVelocity.x *= 0.72; this.ballVelocity.z *= 0.72; }
-      if (this.basketball.position.distanceTo(new THREE.Vector3(190, 2.8, -7.2)) < 0.72 && this.ballVelocity.y < 0) { this.money += 5; this.happiness = Math.min(100, this.happiness + 5); this.ballVelocity.set(0, 0, 0); this.hud.toast('BASKET! +₺5 ödül kazandın!'); }
+    if (this.input.jumpQueued) { this.input.jumpQueued = false; if (!uiBlock) this.jumpBuf = 0.12; }
+    if (this.input.interactQueued) {
+      this.input.interactQueued = false;
+      if (talking) this.dialogue.advance();
+      else if (!busy && !this.map.isOpen) this.interact();
     }
-    if (this.raceActive) { this.raceProgress += dt * (this.riding && Math.hypot(this.vx,this.vz)>2 ? 1.25 : 0); this.raceOpponentProgress += dt * 0.92; if(this.raceOpponent){this.raceOpponent.position.set(-36+Math.min(18,this.raceOpponentProgress),0,-30);} if (this.raceProgress >= 18 || this.raceOpponentProgress >= 18) { this.raceActive = false; if(this.raceProgress>=18){this.money += 40 + this.day * 5; this.hud.toast(`Yarışı kazandın! ₺${40 + this.day * 5} ödül.`);}else this.hud.toast('Rakibin finişe önce ulaştı. Daha hızlı pedal çevir!'); } }
+    if (talking) this.dialogue.update(dt);
 
-    if (!busy && now >= this.sittingUntil) this.movePlayer(dt);
-    if (now < this.sittingUntil) this.energy = Math.min(100, this.energy + dt * 4);
-    else if (this.sittingUntil && now >= this.sittingUntil) { this.sittingUntil = 0; this.character.group.position.y = this.py; this.hud.toast('Dinlenmen bitti. Yeniden hareket edebilirsin.'); }
+    // Oturma: hareket girdisi kalkmayı sağlar
+    if (this.seat && !uiBlock) {
+      const m = this.input.getMove();
+      if (Math.hypot(m.x, m.z) > 0.5 || this.jumpBuf > 0) this.stand();
+    }
 
-    // Trafik (yalnızca şehirde)
+    const countdown = this.raceState === 'countdown';
+    const locked = uiBlock || !!this.seat || countdown;
+    this.movePlayer(dt, !locked);
+    if (this.seat) this.updateSeated(dt);
+
+    // Trafik (yalnızca şehirde): araçlar oyuncuya da frenler
     this.crashCd = Math.max(0, this.crashCd - dt);
-    if (this.loc.id === 'town') { this.traffic.update(dt); this.carCollisions(); }
-    this.town.update(dt);
+    if (this.loc.id === 'town') {
+      const obs = [{ x: this.px, z: this.pz, r: this.riding ? 0.7 : 0.45 }];
+      this.traffic.update(dt, obs);
+      this.carCollisions();
+    }
+    this.town.update(dt, this.traffic.sim.t);
+
+    // NPC'ler
+    const here = this.npcs.filter(n => n.def.loc === this.loc.id);
+    for (const n of here) n.update(dt, { x: this.px, z: this.pz });
 
     // Zaman ve ihtiyaçlar
     this.minute += dt * 1.5;
     if (this.minute >= 1440) { this.minute -= 1440; this.day++; }
-    if (this.day !== this.lastQuestDay) this.refreshDailyQuest();
     this.hunger = Math.max(0, this.hunger - dt * 0.035);
+    if (this.board.sync(this.day) && this.day > 0) this.hud.toast('Yeni gün! Anne ve Baba yeni görevler hazırladı.');
 
+    this.updateBall(dt);
+    this.updateRace(dt);
     this.updateInteraction();
-    const marker=document.getElementById('mapPlayer'); if(marker){ marker.style.left=(50+this.px/2.2)+'%'; marker.style.top=(50+this.pz/2.2)+'%'; }
-    if(this.ballHeld && this.basketball) this.basketball.position.set(this.px+Math.sin(this.yaw)*.55,this.py+1.15,this.pz-Math.cos(this.yaw)*.55);
     this.updateCamera(dt);
     this.atmosphere.update(this.minute, new THREE.Vector3(this.px, this.py, this.pz), this.loc.indoors);
+    this.map.draw({ x: this.mapX(), z: this.mapZ(), dirX: Math.sin(this.facing), dirZ: Math.cos(this.facing), indoors: this.loc.indoors, place: LOC_NAMES[this.loc.id] }, this.clock);
     this.refreshHud(false);
   }
 
+  private mapX(): number { return this.loc.indoors ? BUILDINGS.find(b => b.id === this.loc.id)!.doorX : this.px; }
+  private mapZ(): number { if (!this.loc.indoors) return this.pz; const b = BUILDINGS.find(x => x.id === this.loc.id)!; return b.z + b.door * (b.d / 2 + 1.2); }
+
   /* ------------------------------ Oyuncu ------------------------------ */
 
-  private movePlayer(dt: number): void {
-    const m = this.input.getMove();
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);   // kameranın baktığı yön
-    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);   // kameranın sağı
-    const wantRun = this.input.running && this.energy > 0;
+  private movePlayer(dt: number, allowInput: boolean): void {
+    const m = allowInput ? this.input.getMove() : { x: 0, z: 0 };
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    const wantRun = allowInput && this.input.running && this.energy > 0;
     const speed = this.riding ? 12 : wantRun ? 9 : 5.2;
     const dx = (fx * m.z + rx * m.x), dz = (fz * m.z + rz * m.x);
     const k = Math.min(1, (this.grounded ? 14 : 4) * dt);
+    if (this.seat) { this.vx = this.vz = 0; return; }
     this.vx += (dx * speed - this.vx) * k;
     this.vz += (dz * speed - this.vz) * k;
     const radius = this.riding ? 0.65 : 0.4;
@@ -316,16 +361,22 @@ export class Game {
 
     const r = w.move(this.px, this.pz, this.py, this.vx * dt, this.vz * dt, radius);
     if (r.hit) {
-      // Duvara çarpan bileşeni sönümle (kayma korunur)
-      const rvx = (r.x - this.px) / Math.max(dt, 1e-6), rvz = (r.z - this.pz) / Math.max(dt, 1e-6);
-      this.vx = rvx; this.vz = rvz;
+      this.vx = (r.x - this.px) / Math.max(dt, 1e-6);
+      this.vz = (r.z - this.pz) / Math.max(dt, 1e-6);
     }
     this.px = r.x; this.pz = r.z;
+    // NPC ve rakip bisikletçilerle çakışma: dairesel itme
+    const push = (cx: number, cz: number, rr: number) => {
+      const ddx = this.px - cx, ddz = this.pz - cz, d = Math.hypot(ddx, ddz), min = radius + rr;
+      if (d < min && d > 1e-4) { this.px += (ddx / d) * (min - d); this.pz += (ddz / d) * (min - d); }
+    };
+    for (const n of this.npcs) if (n.def.loc === this.loc.id && n.blocking) push(n.x, n.z, NPC_RADIUS);
+    if (this.loc.id === 'town' && this.raceState !== 'idle') for (const v of this.racerViews) push(v.group.position.x, v.group.position.z, 0.7);
     const [minX, maxX, minZ, maxZ] = this.loc.bounds;
     this.px = Math.max(minX, Math.min(maxX, this.px));
     this.pz = Math.max(minZ, Math.min(maxZ, this.pz));
 
-    // Dikey: zıplama (tampon + coyote) ve yerçekimi
+    // Dikey
     this.jumpBuf = Math.max(0, this.jumpBuf - dt);
     this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt);
     if (this.jumpBuf > 0 && this.coyote > 0 && !this.riding) {
@@ -341,24 +392,21 @@ export class Game {
     const hs = Math.hypot(this.vx, this.vz);
     if (hs > 0.3) {
       const target = Math.atan2(this.vx, this.vz);
-      let diff = target - this.facing;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      this.facing += diff * Math.min(1, (this.riding ? 7 : 15) * dt);
+      this.facing += wrapA(target - this.facing) * Math.min(1, (this.riding ? 7 : 15) * dt);
     }
     if (wantRun && hs > 1 && !this.riding) this.energy = Math.max(0, this.energy - dt * 1.5);
 
-    // Görsel
     const g = this.character.group;
     g.position.set(this.px, this.py + (this.riding ? 0.35 : 0), this.pz);
     g.rotation.y = this.facing;
-    this.character.update(dt, { speed: hs, running: wantRun, grounded: this.grounded, vy: this.vy, riding: this.riding });
+    this.character.update(dt, { speed: hs, running: wantRun, grounded: this.grounded, vy: this.vy, riding: this.riding, holdingBall: this.ballHeld });
     if (this.riding) {
       this.bike.group.position.set(this.px, this.py, this.pz);
       this.bike.group.rotation.y = this.facing;
       this.bike.spin(hs * dt);
     }
 
-    // Binanın kapı boşluğundan çıkış: çıkış çizgisini geçince şehre dön
+    // Kapı boşluğundan çıkış: çıkış çizgisini geçince şehre dön
     if (this.loc.indoors) {
       const r2 = ROOMS[this.loc.id as InteriorId];
       if (this.pz > r2.cz + r2.d / 2 - 0.1 && Math.abs(this.px - r2.cx) < 1.1) this.leave();
@@ -371,7 +419,6 @@ export class Game {
       const b = c.box;
       if (this.py >= b.top) continue;
       if (distToBox(this.px, this.pz, b) >= radius) continue;
-      // Araç katı bir cisim: oyuncuyu en kısa eksende dışarı it
       const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
       const pushX = (b.maxX - b.minX) / 2 + radius - Math.abs(this.px - cx);
       const pushZ = (b.maxZ - b.minZ) / 2 + radius - Math.abs(this.pz - cz);
@@ -379,13 +426,14 @@ export class Game {
       if (pushX < pushZ) ox = Math.sign(this.px - cx || 1) * pushX; else oz = Math.sign(this.pz - cz || 1) * pushZ;
       const r = this.loc.world.move(this.px, this.pz, this.py, ox, oz, radius);
       this.px = r.x; this.pz = r.z;
-      if (this.crashCd <= 0) {
+      if (this.crashCd <= 0 && c.sim.v > 1.5) {
         const n = Math.hypot(ox, oz) || 1;
-        this.vx = (ox / n) * 7; this.vz = (oz / n) * 7; this.vy = 4; this.grounded = false;
-        this.energy = Math.max(0, this.energy - 5);
+        this.vx = (ox / n) * (4 + c.sim.v * 0.5); this.vz = (oz / n) * (4 + c.sim.v * 0.5); this.vy = 4; this.grounded = false;
+        this.energy = Math.max(0, this.energy - 8);
+        if (this.raceState !== 'idle') this.cancelRace('Yarış iptal oldu.');
         if (this.riding) this.dismount(true);
         this.crashCd = 2.2;
-        this.hud.toast('Araba çarptı! Dikkatli ol, enerjin düştü.');
+        this.hud.toast('Araba çarptı! Kırmızı ışıkta bekle, yaya geçidini kullan.');
       }
     }
   }
@@ -399,22 +447,21 @@ export class Game {
 
   private updateCamera(dt: number): void {
     const cosP = Math.cos(this.pitch), sinP = Math.sin(this.pitch);
-    const lx = -Math.sin(this.yaw) * cosP, lz = -Math.cos(this.yaw) * cosP;   // bakış yönü
-    const target = new THREE.Vector3(this.px, this.py + (this.riding ? 2.3 : 1.9), this.pz);
+    const lx = -Math.sin(this.yaw) * cosP, lz = -Math.cos(this.yaw) * cosP;
+    const lift = this.seat ? -0.3 : 0;
+    const target = new THREE.Vector3(this.px, this.py + (this.riding ? 2.3 : 1.9) + lift, this.pz);
     this.camTarget.lerp(target, 1 - Math.exp(-22 * dt));
-    this.character.setBodyVisible(!this.firstPerson);
     if (this.firstPerson) {
-      this.camera.position.set(this.px + lx * 0.2, this.py + (this.riding ? 2.2 : 2.05), this.pz + lz * 0.2);
+      this.character.setBodyVisible(false);
+      this.camera.position.set(this.px + lx * 0.2, this.py + (this.riding ? 2.2 : 2.05) + lift, this.pz + lz * 0.2);
       this.camera.lookAt(this.camera.position.x + lx * 10, this.camera.position.y + sinP * 10, this.camera.position.z + lz * 10);
       return;
     }
     const desired = this.loc.indoors ? 4.4 : 6.5;
-    // Kamerayı duvar/tavan/bina içine sokma: ışın at, çarpmadan 0.3 önce dur.
     const hit = this.loc.world.raycast(target.x, target.y, target.z, -lx, -sinP, -lz, desired + 0.4);
     const allowed = Math.max(0.05, Math.min(desired, hit - 0.3));
     this.camDist = allowed < this.camDist ? allowed : this.camDist + (allowed - this.camDist) * (1 - Math.exp(-4 * dt));
     this.camDist = Math.min(this.camDist, allowed);
-    // Kamera karaktere çok yaklaştıysa (duvara yaslanmış) gövdeyi gizle; içinden bakmasın.
     this.character.setBodyVisible(this.camDist > 1.3);
     const t = this.camTarget;
     let cy = t.y - sinP * this.camDist;
@@ -425,22 +472,93 @@ export class Game {
 
   /* ------------------------------ Etkileşim ------------------------------ */
 
+  private npcNear(): Npc | null {
+    let best: Npc | null = null, bd = 2.7;
+    for (const n of this.npcs) {
+      if (n.def.loc !== this.loc.id) continue;
+      const d = Math.hypot(this.px - n.x, this.pz - n.z);
+      if (d < bd) { best = n; bd = d; }
+    }
+    return best;
+  }
+
   private updateInteraction(): void {
     let best: Interaction | null = null, bd = Infinity;
     for (const it of this.loc.interactions) {
       const d = it.box ? distToBox(this.px, this.pz, it.box) : Math.hypot(this.px - it.x, this.pz - it.z);
       if (d <= it.reach && d < bd) { best = it; bd = d; }
     }
-    if (this.riding) best = best && best.name === 'Bisiklet' ? null : best;
+    if (this.riding && best && best.name === 'Bisiklet') best = null;
+    // NPC'ler (hareketli olduklarından ayrıca): daha yakınsa onlar öncelikli
+    const npc = this.npcNear();
+    let nd = Infinity;
+    if (npc) nd = Math.hypot(this.px - npc.x, this.pz - npc.z);
+    this.currentNpc = null;
+    let label: string | null = null;
+    if (!this.seat && !this.ballHeld) {
+      if (npc && nd < bd + 0.6) { this.currentNpc = npc; label = `${npc.def.name} ile konuş`; best = null; }
+      else if (best) label = best.name;
+      // Basketbol topu: yerdeyse ve yakınsa al
+      if (!this.currentNpc && this.loc.id === 'sports' && !this.riding) {
+        const s = this.ballSim.s;
+        if (Math.hypot(this.px - s.x, this.pz - s.z) < 2.0 && s.y < 1.4) { label = 'Basketbol topunu al'; best = null; }
+      }
+    }
     this.currentInteraction = best;
-    this.hud.setPrompt(this.riding && this.loc.id === 'town' ? 'Bisikletten in' : best ? best.name : null);
+    if (this.seat) label = 'Kalk';
+    else if (this.ballHeld) label = 'Şut at';
+    else if (this.riding && !label && this.loc.id === 'town') label = 'Bisikletten in';
+    this.hud.setPrompt(label);
+    this.updateStatus();
   }
 
   private interact(): void {
-    if (this.ballHeld) { this.shootBasketball(); return; }
-    if (this.riding) { this.dismount(false); return; }
+    this.updateInteraction(); // taze yakınlık hesabı (önceki kareye güvenme)
+    if (this.seat) { this.stand(); return; }
+    if (this.ballHeld) { this.shootBasket(); return; }
+    if (this.currentNpc) { this.talk(this.currentNpc); return; }
+    if (this.loc.id === 'sports' && !this.riding) {
+      const s = this.ballSim.s;
+      if (Math.hypot(this.px - s.x, this.pz - s.z) < 2.0 && s.y < 1.4) { this.pickBall(); return; }
+    }
+    if (this.riding) {
+      if (this.currentInteraction && this.currentInteraction.name !== 'Bisiklet') { /* bisikletteyken kapı/mobilya kullanılamaz */ }
+      this.dismount(false); return;
+    }
     if (this.currentInteraction) this.currentInteraction.run();
     else this.hud.toast('Yakında etkileşime geçebileceğin bir nesne yok.');
+  }
+
+  private updateStatus(): void {
+    if (this.seat) this.hud.setStatus('🪑 Dinleniyorsun · enerji azar azar doluyor · E ile kalk');
+    else if (this.ballHeld) this.hud.setStatus('🏀 Potaya bak (yeşil nişan) ve E ile şut at');
+    else this.hud.setStatus(null);
+  }
+
+  private flagKey(k: string): string { return `${this.day}:${k}`; }
+
+  private talk(npc: Npc): void {
+    npc.talking = true;
+    const node = buildDialogue(npc.def, {
+      day: this.day, playerName: this.appearance.name, quests: this.board, riding: this.riding,
+      flag: k => this.flags.has(this.flagKey(k)), setFlag: k => this.flags.add(this.flagKey(k)),
+      grant: g => {
+        if (g.money) this.money += g.money;
+        if (g.study) this.study += g.study;
+        if (g.happy) this.happiness = Math.min(100, this.happiness + g.happy);
+        if (g.hunger) this.hunger = Math.min(100, this.hunger + g.hunger);
+      },
+      startRace: () => this.requestRace(),
+      toast: m => this.hud.toast(m)
+    });
+    this.vx = this.vz = 0;
+    this.dialogue.start(node, () => { npc.talking = false; });
+  }
+
+  private event(ev: QuestEvent): void {
+    for (const q of this.board.onEvent(ev)) {
+      this.hud.toast(`Görev tamamlandı: ${q.title}! Ödül için ${q.giver} ile konuş.`);
+    }
   }
 
   private runAction(a: ActionId, product?: string): void {
@@ -450,15 +568,15 @@ export class Game {
       case 'checkout': this.checkout(); break;
       case 'sleep': this.sleep(); break;
       case 'study':
-        if (this.energy < 12) { this.hud.toast('Çok yorgunsun. Önce yatağında uyu.'); break; }
-        this.energy -= 12; this.study++; this.hud.toast('Masaya oturup ders çalıştın. Öğrenme puanı +1.'); break;
+        if (this.energy < 12) { this.hud.toast('Çok yorgunsun. Önce yatağında uyu veya bankta dinlen.'); break; }
+        this.energy -= 12; this.study++; this.event({ t: 'study' }); this.hud.toast('Masaya oturup ders çalıştın. Öğrenme puanı +1.'); break;
       case 'play':
         if (this.energy < 8) { this.hud.toast('Oyun oynayacak enerjin kalmadı. Biraz uyu.'); break; }
         this.energy -= 8; this.happiness = Math.min(100, this.happiness + 18); this.hud.toast('Konsolun başında oyun oynadın. Mutluluk arttı!'); break;
       case 'board': this.study++; this.hud.toast('Ders panosunu inceledin. Öğrenme puanı +1.'); break;
       case 'sport':
         if (this.energy < 8) { this.hud.toast('Spor için enerjin yok. Biraz dinlen.'); break; }
-        this.energy -= 8; this.happiness = Math.min(100, this.happiness + 12); this.hud.toast('Spor yaptın. Mutluluk arttı.'); break;
+        this.energy -= 8; this.happiness = Math.min(100, this.happiness + 12); this.event({ t: 'sport' }); this.hud.toast('Spor yaptın. Mutluluk arttı.'); break;
     }
   }
 
@@ -477,35 +595,207 @@ export class Game {
     if (this.money < total) { this.hud.toast('Sepet tutarı ₺' + total + '. Paran yeterli değil.'); return; }
     this.money -= total;
     if (food) this.hunger = Math.min(100, this.hunger + 22);
+    const items = [...this.cart.keys()];
     this.hud.toast('Alışveriş tamamlandı! ' + this.cart.size + ' ürün için ₺' + total + ' ödedin.');
     this.cart.clear();
-    if (this.quest === 1) this.setQuest(2);
+    this.event({ t: 'checkout', items });
   }
 
   private sleep(): void {
     if (this.minute >= 420) this.day++;
     this.minute = 420; this.energy = 100; this.hunger = Math.max(0, this.hunger - 8);
-    this.hud.toast('Yatağa uzandın, uyudun ve sabah uyandın. Enerji doldu.');
-    if (this.quest === 2) this.setQuest(3);
+    this.hud.toast('Yatağa uzandın, uyudun ve sabah uyandın. Yeni bir gün başladı!');
   }
 
-  private setQuest(i: number): void { this.quest = i; this.hud.setQuest(QUESTS[i][0], QUESTS[i][1]); }
+  /* ------------------------------ Bank ------------------------------ */
+
+  private sit(idx: number): void {
+    if (this.riding) { this.hud.toast('Önce bisikletten in.'); return; }
+    const b = BENCHES[idx];
+    this.seat = { idx, since: performance.now() };
+    this.px = b.x; this.pz = b.z - 0.02; this.py = 0; this.vx = this.vz = 0; this.vy = 0;
+    this.facing = Math.PI;
+    this.hud.toast('Banka oturdun. Enerjin azar azar dolacak.');
+  }
+
+  private updateSeated(dt: number): void {
+    if (!this.seat) return;
+    this.energy = Math.min(100, this.energy + dt * 1.6);
+    this.happiness = Math.min(100, this.happiness + dt * 0.2);
+    const g = this.character.group;
+    g.position.set(this.px, BENCH_TOP - 0.8 + 0.05, this.pz);
+    g.rotation.y = this.facing;
+    this.character.update(dt, { speed: 0, running: false, grounded: true, vy: 0, riding: false, seated: true });
+  }
+
+  private stand(): void {
+    if (!this.seat) return;
+    const b = BENCHES[this.seat.idx], secs = (performance.now() - this.seat.since) / 1000;
+    // Banktan kalkış: önüne (−z), olmazsa arkasına
+    for (const dz of [-1.25, 1.25, -1.6]) {
+      if (!this.loc.world.collidesAt(b.x, b.z + dz, 0, 0.42)) { this.px = b.x; this.pz = b.z + dz; break; }
+    }
+    this.seat = null; this.py = 0;
+    this.event({ t: 'bench', seconds: secs });
+    if (secs >= 6) this.hud.toast(`${Math.round(secs)} sn dinlendin, enerjin arttı.`);
+  }
+
+  /* ------------------------------ Basketbol ------------------------------ */
+
+  private makeBall(): THREE.Mesh {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#e8772a'; c.fillRect(0, 0, 128, 64);
+    c.strokeStyle = '#2a1608'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(0, 32); c.lineTo(128, 32); c.moveTo(64, 0); c.lineTo(64, 64); c.moveTo(32, 0); c.bezierCurveTo(48, 20, 48, 44, 32, 64); c.moveTo(96, 0); c.bezierCurveTo(80, 20, 80, 44, 96, 64); c.stroke();
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
+    m.castShadow = true;
+    return m;
+  }
+
+  private addHoopRing(): void {
+    const r = ROOMS.sports;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(HOOP.radius, 0.04, 8, 28), new THREE.MeshStandardMaterial({ color: 0xe5702f, roughness: 0.5 }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(r.cx + HOOP.x, HOOP.y, r.cz + HOOP.z);
+    const net = new THREE.Mesh(new THREE.CylinderGeometry(HOOP.radius, HOOP.radius * 0.6, 0.5, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6 }));
+    net.position.set(r.cx + HOOP.x, HOOP.y - 0.25, r.cz + HOOP.z);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.55), new THREE.MeshStandardMaterial({ color: 0x394656 }));
+    arm.position.set(r.cx + HOOP.x, HOOP.y, r.cz + HOOP.z - HOOP.radius - 0.2);
+    this.locations.sports.group.add(ring, net, arm);
+  }
+
+  private pickBall(): void {
+    this.ballHeld = true; this.ballSim.s.resting = true; this.ballSim.s.vx = this.ballSim.s.vy = this.ballSim.s.vz = 0;
+    this.hud.toast('Topu aldın. Potaya bak, nişan yeşil olunca E ile şut at!');
+  }
+
+  private shootBasket(): void {
+    this.ballHeld = false;
+    const info = shootBall(this.ballSim, { x: this.px, y: this.py + 1.75, z: this.pz }, this.yaw, Math.random);
+    this.facing = this.yaw + Math.PI;
+    this.shots++;
+    const a = Math.abs(info.err);
+    this.hud.toast(a < 0.1 ? 'Mükemmel nişan!' : a < 0.22 ? 'İyi nişan…' : 'Potadan uzağa bakıyordun.');
+  }
+
+  private updateBall(dt: number): void {
+    const inGym = this.loc.id === 'sports';
+    this.ballMesh.visible = inGym;
+    if (!inGym) { if (this.ballHeld) this.ballHeld = false; this.hud.setAim(null); return; }
+    const s = this.ballSim.s;
+    if (this.ballHeld) {
+      const bob = this.seat ? 0 : Math.abs(Math.sin(this.clock * 9)) * 0.25 * Math.min(1, Math.hypot(this.vx, this.vz) / 4);
+      s.x = this.px + Math.sin(this.facing) * 0.55; s.z = this.pz + Math.cos(this.facing) * 0.55; s.y = this.py + 1.1 + bob;
+      // Nişan göstergesi: bakış yönü ile pota yönü
+      const r = ROOMS.sports;
+      const bearing = Math.atan2(-(r.cx + HOOP.x - this.px), -(r.cz + HOOP.z - this.pz));
+      this.hud.setAim(Math.abs(wrapA(this.yaw - bearing)) < 0.22);
+    } else {
+      this.hud.setAim(null);
+      const sc = this.ballSim.step(dt);
+      if (sc > 0) {
+        this.made++; this.money += 3; this.happiness = Math.min(100, this.happiness + 4);
+        this.hud.banner('SAYI! 🏀<small>+₺3</small>', 1100);
+        this.event({ t: 'basket' });
+      }
+    }
+    this.ballMesh.position.set(s.x, s.y, s.z);
+    this.ballMesh.rotation.x += dt * 4; this.ballMesh.rotation.z += dt * 2;
+  }
+
+  /* ------------------------------ Bisiklet yarışı ------------------------------ */
+
+  private requestRace(): string | null {
+    if (this.raceState !== 'idle') return 'Zaten bir yarıştasın!';
+    if (!this.riding) return 'Yarışa kendi bisikletinle katılmalısın. Önce bisikletine bin, sonra benimle konuş.';
+    this.beginRace();
+    return null;
+  }
+
+  private beginRace(): void {
+    this.racers = makeRacers(this.day);
+    this.playerRace = new PlayerRace();
+    this.raceT = 0; this.raceCd = 3.99; this.lastCd = 4; this.raceState = 'countdown';
+    const s = RACE.slots[RACE.playerSlot];
+    this.px = s.x; this.pz = s.z; this.py = 0; this.vx = this.vz = 0;
+    this.facing = Math.PI / 2; this.yaw = -Math.PI / 2; this.pitch = -0.25;
+    this.snapCamera();
+    this.racerViews.forEach(v => { v.group.visible = true; });
+    this.placeRacers(0, true);
+    this.hud.toast('Yarışa hazırlan! Rakipler: Rüzgar, Şimşek, Fırtına.');
+  }
+
+  private placeRacers(dt: number, atStart: boolean): void {
+    this.racers.forEach((r, i) => {
+      const v = this.racerViews[i];
+      const p = atStart ? { x: RACE.slots[[0, 1, 3][i]].x, z: RACE.slots[[0, 1, 3][i]].z, yaw: Math.PI / 2 } : pathPoint(r.s, r.lateral);
+      v.group.position.set(p.x, 0, p.z);
+      v.group.rotation.y = p.yaw;
+      v.char.group.position.y = 0.35;
+      const sp = atStart || r.finishTime !== null ? 0 : r.base;
+      v.char.update(dt, { speed: sp, running: false, grounded: true, vy: 0, riding: true });
+      v.bike.spin(sp * dt);
+    });
+  }
+
+  private cancelRace(msg: string): void {
+    this.raceState = 'idle'; this.racerViews.forEach(v => { v.group.visible = false; });
+    this.hud.setRace(null); this.hud.toast(msg);
+  }
+
+  private updateRace(dt: number): void {
+    if (this.raceState === 'idle') return;
+    if (!this.riding && this.raceState !== 'finished') { this.cancelRace('Bisikletten indin, yarış iptal edildi.'); return; }
+    if (this.raceState === 'countdown') {
+      this.raceCd -= dt;
+      const n = Math.ceil(this.raceCd);
+      if (n !== this.lastCd && n >= 1 && n <= 3) { this.lastCd = n; this.hud.banner(String(n), 800); }
+      this.placeRacers(dt, true);
+      if (this.raceCd <= 0) { this.raceState = 'racing'; this.hud.banner('BAŞLA! 🚲', 900); }
+      this.hud.setRace('🏁 Hazır ol…');
+      return;
+    }
+    if (this.raceState === 'racing') {
+      this.raceT += dt;
+      for (const r of this.racers) stepRacer(r, dt, this.raceT);
+      this.playerRace.update(this.px, this.pz, this.raceT);
+      const prog = this.playerRace.progress(this.px, this.pz);
+      const place = placeOf(prog, this.playerRace.finishTime, this.racers);
+      const lap = Math.min(RACE.laps, Math.floor(this.playerRace.passed / RACE.waypoints.length) + 1);
+      this.hud.setRace(`🏁 Tur ${lap}/${RACE.laps} · Sıra ${place}/4 · ${this.raceT.toFixed(1)} sn`);
+      this.placeRacers(dt, false);
+      if (this.playerRace.passed >= CHECKPOINTS && this.playerRace.finishTime !== null) {
+        const fp = placeOf(0, this.playerRace.finishTime, this.racers);
+        const prize = prizeFor(fp, this.day);
+        this.money += prize; this.happiness = Math.min(100, this.happiness + 10);
+        this.event({ t: 'race', place: fp });
+        this.hud.banner(`${fp}. oldun! 🏆<small>+₺${prize} · ${this.playerRace.finishTime.toFixed(1)} sn</small>`, 3500);
+        this.raceState = 'finished'; this.raceClean = 6;
+      }
+      return;
+    }
+    // finished: rakipler bitirsin, sonra temizle
+    this.raceT += dt;
+    for (const r of this.racers) stepRacer(r, dt, this.raceT);
+    this.placeRacers(dt, false);
+    this.raceClean -= dt;
+    this.hud.setRace('🏁 Yarış bitti');
+    if (this.raceClean <= 0) { this.raceState = 'idle'; this.racerViews.forEach(v => { v.group.visible = false; }); this.hud.setRace(null); }
+  }
+
+  /* ------------------------------ Bisiklet ------------------------------ */
 
   private mountBike(): void {
     if (this.loc.id !== 'town') return;
     this.riding = true;
-    this.hud.toast('Bisiklete bindin! WASD ile sür, E ile in.');
+    this.hud.toast('Bisiklete bindin! WASD ile sür, E ile in. Yarış için Yarış Görevlisi Selin ile konuş.');
   }
 
   private dismount(crash: boolean): void {
     this.riding = false;
     if (!crash) this.hud.toast('Bisikletten indin.');
-    // Bisiklet bulunduğu yerde kalır
     this.bike.group.position.y = 0;
-    this.bikeSpotUpdate();
-  }
-
-  private bikeSpotUpdate(): void {
     const it = this.locations.town.interactions.find(i => i.name === 'Bisiklet');
     if (it) { it.x = this.bike.group.position.x; it.z = this.bike.group.position.z; }
   }
@@ -522,7 +812,6 @@ export class Game {
       this.atmosphere.setRoom(r.cx, r.cz, r.w, r.d, true);
       this.snapCamera();
       this.hud.toast(r.welcome);
-      if (id === 'school' && this.quest === 0) this.setQuest(1);
     });
   }
 
@@ -531,6 +820,7 @@ export class Game {
     const id = this.loc.id as InteriorId;
     const b = BUILDINGS.find(x => x.id === id)!;
     this.transition(() => {
+      if (id === 'sports') { this.ballHeld = false; this.ballSim.reset(BALL_SPAWN.x, BALL_SPAWN.z); }
       this.switchTo(this.locations.town);
       this.px = b.exitX; this.pz = b.exitZ; this.py = 0; this.vx = this.vz = this.vy = 0;
       this.yaw = b.door === 1 ? Math.PI : 0; this.facing = b.door === 1 ? 0 : Math.PI;
@@ -550,7 +840,6 @@ export class Game {
     this.hud.setLocation(LOC_NAMES[l.id]);
   }
 
-  /** Karartma ile geçiş: ekran kararırken ışınlanır, sonra açılır. */
   private transition(action: () => void): void {
     this.transitionUntil = performance.now() + 420;
     this.hud.fade(true);
@@ -562,9 +851,16 @@ export class Game {
   private refreshHud(force: boolean): void {
     const h = Math.floor(this.minute / 60), m = Math.floor(this.minute % 60);
     this.hud.setClock(`${DAYS[this.day % 7]} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+    this.hud.setDay(this.day + 1);
     this.hud.setStats(this.money, this.energy, this.hunger, this.happiness, this.study);
     let total = 0; this.cart.forEach(v => (total += v));
     this.hud.setCart(this.cart.size, total);
-    if (force) { this.hud.setQuest(QUESTS[this.quest][0], QUESTS[this.quest][1]); this.hud.setLocation(LOC_NAMES[this.loc.id]); }
+    this.hud.setBall(this.made, this.shots);
+    this.hud.setQuests((['Anne', 'Baba'] as Giver[]).map(g => {
+      const q = this.board.quests[g];
+      return { giver: g, title: q.title, progress: `${q.progress}/${q.target}`, state: q.state };
+    }));
+    if (force) this.hud.setLocation(LOC_NAMES[this.loc.id]);
   }
 }
+

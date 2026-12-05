@@ -1,6 +1,6 @@
 import { CollisionWorld } from '../core/collision';
 import {
-  BENCHES, BUILDINGS, DOOR_W, FENCE_SEGMENTS, LAMPS, RoomDef, TREES, WALL_H, WALL_T
+  BENCHES, BUILDINGS, DOOR_W, FENCE_SEGMENTS, LAMPS, PED_POLES, RoomDef, SIGNS, TRACK_FENCES, TRAFFIC_POLES, TREES, WALL_H, WALL_T
 } from './layout';
 
 /** Şehrin çarpışma dünyası: binalar, ağaç gövdeleri, banklar, lambalar, çit. */
@@ -14,6 +14,10 @@ export function buildTownCollision(): CollisionWorld {
     const cx = (f.x1 + f.x2) / 2, cz = (f.z1 + f.z2) / 2;
     w.addBox(cx, cz, Math.max(0.2, Math.abs(f.x2 - f.x1)), Math.max(0.2, Math.abs(f.z2 - f.z1)), 1.1, 0, 'fence');
   }
+  for (const f of TRACK_FENCES) w.addBox(f.cx, f.cz, f.w, f.d, 1.0, 0, 'trackfence');
+  for (const p of TRAFFIC_POLES) w.addBox(p.x, p.z, 0.3, 0.3, 4.6, 0, 'signalpole');
+  for (const p of PED_POLES) w.addBox(p.x, p.z, 0.25, 0.25, 3, 0, 'pedpole');
+  for (const g of SIGNS) w.addBox(g.x, g.z, 0.25, 0.25, 2.8, 0, 'signpost');
   return w;
 }
 

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101b2b">
 <title>School Life Simulator</title>
 </head>
-<body>
+<body class="creating">
 <canvas id="renderCanvas"></canvas>
 <div id="loading">Dünya yükleniyor…</div>
 <div id="crosshair"></div>
@@ -14,28 +14,40 @@
 <div class="hud top">
   <div class="panel brand"><small>VOXEL LIFE SIMULATOR</small><b>SCHOOL LIFE <span class="dot">●</span></b></div>
   <div class="stats">
-    <div class="panel stat"><span>Gün / Saat</span><b id="clock">Pazartesi · 07:00</b></div>
+    <div class="panel stat"><span id="playerLabel">Oyuncu</span><b id="clock">Pazartesi · 07:00</b></div>
     <div class="panel stat"><span>Para</span><b id="money">₺150</b></div>
     <div class="panel stat"><span>Seviye</span><b>5. Sınıf</b></div>
   </div>
 </div>
 
 <div class="hud panel left">
-  <div class="eyebrow">BUGÜNÜN GÖREVİ</div>
-  <h2 id="questTitle">İlk okul günü</h2>
-  <p id="questText">Evden çık ve okula git.</p>
+  <div class="eyebrow">GÜNLÜK GÖREVLER · GÜN <b id="dayNum">1</b></div>
+  <div id="questList"></div>
   <div class="meter"><label><span>ENERJİ</span><b id="energyText">100%</b></label><div class="track"><div class="fill" id="energyBar"></div></div></div>
   <div class="meter"><label><span>TOKLUK</span><b id="hungerText">85%</b></label><div class="track"><div class="fill warm" id="hungerBar"></div></div></div>
   <div class="meter"><label><span>MUTLULUK</span><b id="happyText">70%</b></label><div class="track"><div class="fill pink" id="happyBar"></div></div></div>
-  <div class="mini"><span id="location">📍 Şehir</span><span>📚 Ders puanı: <b id="studyText">0</b></span><span id="cartInfo">🛒 Sepet boş</span></div>
-  <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala, kamerayı döndür · C: kamera · E: etkileşim · M: harita</div>
+  <div class="mini"><span id="location">📍 Şehir</span><span>📚 Ders puanı: <b id="studyText">0</b></span><span id="cartInfo">🛒 Sepet boş</span><span id="ballInfo">🏀 Sayı: 0 / 0</span></div>
+  <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala · C: kamera · E: etkileşim · M: harita</div>
 </div>
 
-<div class="hud panel right"><b>KEŞFET</b><div>🏠 Aile evi<br>🏫 Okul<br>🛒 Market<br>⚽ Spor alanı<br>🚲 Bisiklet</div></div>
+<div class="hud panel right"><b>KEŞFET</b><div>🏠 Aile evi<br>🏫 Okul<br>🛒 Market<br>⚽ Spor salonu<br>🚲 Bisiklet pisti<br>🗺️ M: Harita</div></div>
 
+<div id="statusBar"></div>
+<div id="raceHud"></div>
+<div id="banner"></div>
 <div id="toast"></div>
 <button id="interact" type="button"></button>
 <div id="fade"></div>
+
+<div id="dialog" class="hidden"><div class="dname"></div><div class="dtext"></div><div class="dchoices"></div><div class="dhint">E / Boşluk: devam · 1-3: seçenek</div></div>
+
+<div id="mapPanel" class="hidden">
+  <div class="mapHead"><strong>🗺️ ŞEHİR HARİTASI</strong><span id="mapWhere"></span><button type="button" id="mapClose">✕ Kapat (M)</button></div>
+  <canvas id="mapCanvas" width="640" height="640"></canvas>
+  <div class="mapLegend"><span><i style="background:#e63946"></i> Sen</span><span><i style="background:#8b6b3f"></i> Yarış pisti</span><span><i style="background:#4b8cc4"></i> Okul</span><span><i style="background:#c9733c"></i> Market</span></div>
+</div>
+
+<div id="creator"><div class="creatorCard" id="creatorCard"></div></div>
 
 <div id="mobile">
   <div id="pad" aria-label="Yön tuşları">
@@ -45,24 +57,11 @@
   <div class="actions">
     <button type="button" data-action="use">ETKİLEŞ</button>
     <div class="row">
+      <button type="button" data-action="map">🗺️</button>
       <button type="button" data-action="cam">📷</button>
       <button type="button" data-action="run">KOŞ</button>
       <button type="button" data-action="jump" class="big">ZIPLA</button>
     </div>
-  </div>
-</div>
-<div id="creator">
-  <div class="creatorCard">
-    <h1>🎒 Okul Hayatına Başla</h1><p>Kendi karakterini oluştur ve macerana başla.</p>
-    <div class="creatorGrid">
-      <label>Karakter adı<input id="playerName" maxlength="16" value="Öğrenci" placeholder="Adın"></label>
-      <label>Cinsiyet<select id="playerGender"><option value="boy">Erkek</option><option value="girl">Kadın</option><option value="other">Belirtmek istemiyorum</option></select></label>
-      <label>Kıyafet rengi<select id="shirtColor"><option value="3779b9">Mavi</option><option value="c85f83">Pembe</option><option value="4a8a65">Yeşil</option><option value="e0a33d">Turuncu</option><option value="7658b5">Mor</option></select></label>
-      <label>Saç rengi<select id="hairColor"><option value="49352c">Kahverengi</option><option value="171717">Siyah</option><option value="d6a64c">Sarı</option><option value="a94e35">Kızıl</option></select></label>
-      <label>Aksesuar<select id="accessory"><option value="none">Yok</option><option value="cap">Şapka</option><option value="glasses">Gözlük</option><option value="headphones">Kulaklık</option></select></label>
-      <label>Alt kıyafet<select id="pantsColor"><option value="28364a">Lacivert</option><option value="333333">Siyah</option><option value="6c7650">Haki</option></select></label>
-    </div>
-    <button id="startGame" type="button">OYUNA BAŞLA</button>
   </div>
 </div>
 <script type="module" src="/src/main.ts"></script>

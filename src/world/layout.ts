@@ -54,7 +54,7 @@ function building(
 }
 
 export const BUILDINGS: BuildingDef[] = [
-  building('school', 'OKUL', 'Okul kapısı', -15, -19, 17, 12, 7, 'brick', 0xe8d6b5, 0x3e6f9e, 0x244e78, 1),
+  building('school', 'OKUL', 'Okul kapısı', -18, -19, 17, 12, 7, 'brick', 0xe8d6b5, 0x3e6f9e, 0x244e78, 1),
   building('market', 'MARKET', 'Market kapısı', 17, -13, 12, 10, 5, 'plaster', 0xe6c49b, 0x9a5547, 0x356b49, 1),
   building('home', 'AİLE EVİ', 'Ev kapısı', -18, 20, 12, 11, 5, 'plaster', 0xe8d8c0, 0x9d5144, 0x7b4b35, -1),
   building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 20, 23, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1)
@@ -66,12 +66,12 @@ export const SIDEWALK_OUTER = 8.2;
 
 export interface Rect { x: number; z: number; w: number; d: number }
 
-/** Çocuk oyun alanı (okulun önü) ve çitleri. */
-export const PLAYGROUND: Rect = { x: -15, z: -5.2, w: 18, d: 8 };
+/** Okul avlusu (okulun önü, kaldırıma taşmaz) ve çitleri. */
+export const PLAYGROUND: Rect = { x: -18, z: -10.8, w: 14, d: 3.6 };
 
 export const BENCHES: { x: number; z: number }[] = [
   { x: 11, z: 10.5 }, { x: 16, z: 10.5 }, { x: 21, z: 10.5 }, { x: 26, z: 10.5 },
-  { x: -11, z: -10.5 }, { x: -30, z: 10.5 }
+  { x: -22.5, z: -10.5 }, { x: -30, z: 10.5 }
 ];
 
 export const LAMPS: { x: number; z: number }[] = (() => {
@@ -88,6 +88,38 @@ function nearBuilding(x: number, z: number, m: number): boolean {
   return BUILDINGS.some(b => Math.abs(x - b.x) < b.w / 2 + m && Math.abs(z - b.z) < b.d / 2 + m);
 }
 
+
+/* ------------------------------ BİSİKLET YARIŞ PİSTİ ------------------------------ */
+
+/** Dikdörtgen pist (saat yönünde). Orta çizgi waypoints; pist genişliği 8. */
+export const RACE = {
+  waypoints: [{ x: -68, z: -52 }, { x: -46, z: -52 }, { x: -46, z: -90 }, { x: -90, z: -90 }, { x: -90, z: -52 }],
+  laps: 2,
+  half: 4,
+  outer: { minX: -94, maxX: -42, minZ: -94, maxZ: -48 },
+  inner: { minX: -86, maxX: -50, minZ: -86, maxZ: -56 },
+  /** Dış çitteki giriş boşluğu (güney kenar, z = outer.maxZ). */
+  gapX: [-72, -64] as [number, number],
+  /** Ağaç yerleştirilmeyen bölge (pist + etrafı). */
+  zone: { minX: -100, maxX: -38, minZ: -100, maxZ: -42 },
+  /** Başlangıç sıraları: x, z (4 bisiklet; oyuncu index 2). */
+  slots: [{ x: -73.5, z: -54.6 }, { x: -72, z: -53.0 }, { x: -73.5, z: -51.4 }, { x: -72, z: -49.8 }],
+  playerSlot: 2
+};
+
+/** Çit parçaları (eksen hizalı dikdörtgenler): hem çarpışma hem görsel. */
+export const TRACK_FENCES: { cx: number; cz: number; w: number; d: number }[] = (() => {
+  const o = RACE.outer, i = RACE.inner, t = 0.4;
+  const out: { cx: number; cz: number; w: number; d: number }[] = [];
+  const hline = (x1: number, x2: number, z: number) => out.push({ cx: (x1 + x2) / 2, cz: z, w: x2 - x1, d: t });
+  const vline = (z1: number, z2: number, x: number) => out.push({ cx: x, cz: (z1 + z2) / 2, w: t, d: z2 - z1 });
+  hline(o.minX, o.maxX, o.minZ); vline(o.minZ, o.maxZ, o.minX); vline(o.minZ, o.maxZ, o.maxX);
+  hline(o.minX, RACE.gapX[0], o.maxZ); hline(RACE.gapX[1], o.maxX, o.maxZ);
+  hline(i.minX, i.maxX, i.minZ); hline(i.minX, i.maxX, i.maxZ);
+  vline(i.minZ, i.maxZ, i.minX); vline(i.minZ, i.maxZ, i.maxX);
+  return out;
+})();
+
 export const TREES: { x: number; z: number }[] = (() => {
   const rnd = seededRandom(20260);
   const out: { x: number; z: number }[] = [];
@@ -98,6 +130,7 @@ export const TREES: { x: number; z: number }[] = (() => {
     if (nearBuilding(x, z, 5)) continue;
     if (Math.abs(x - PLAYGROUND.x) < PLAYGROUND.w / 2 + 3 && Math.abs(z - PLAYGROUND.z) < PLAYGROUND.d / 2 + 3) continue;
     if (BENCHES.some(b => Math.hypot(b.x - x, b.z - z) < 4)) continue;
+    if (x > RACE.zone.minX && x < RACE.zone.maxX && z > RACE.zone.minZ && z < RACE.zone.maxZ) continue;
     if (out.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
     out.push({ x, z });
   }
@@ -259,17 +292,20 @@ function schoolRoom(): RoomDef {
   };
 }
 
+/** Pota (spor salonu merkezine göre). Halka y=2.6, panya arka duvara yakın. */
+export const HOOP = { x: 0, y: 2.6, z: -7.3, radius: 0.5, boardZ: -7.85, boardY0: 2.45, boardY1: 3.45, boardHalfW: 0.9 };
+export const BALL_SPAWN = { x: 3, z: 2 };
+
 function sportsRoom(): RoomDef {
   const f: FurnitureDef[] = [
     { x: 0, z: 0, y0: 0, w: 18, h: 0.04, d: 13, color: 0x8dbb83, collide: false },
     { x: 0, z: 0, y0: 0.04, w: 0.15, h: 0.02, d: 13, color: 0xffffff, collide: false },
-    { x: 0, z: -8.15, y0: 1.2, w: 5, h: 2.2, d: 0.15, color: 0xece8d9, collide: false },
     { x: -7, z: 5, w: 1.6, h: 0.7, d: 1.6, color: 0xd94f45 },
     { x: 7, z: 5, w: 1.6, h: 0.7, d: 1.6, color: 0x4c8fc5 },
     // Basket potası
-    { x: 0, z: -7, w: 0.25, h: 3, d: 0.25, color: 0x394656 },
-    { x: 0, z: -7.6, y0: 2.6, w: 1.8, h: 1.1, d: 0.1, color: 0xf7f7f7, collide: false },
-    { x: 0, z: -7.2, y0: 2.5, w: 0.7, h: 0.07, d: 0.7, color: 0xe5702f, collide: false }
+    // Pota direği ve panya (pota halkası render tarafında çizilir: HOOP sabitleri)
+    { x: 0, z: -8.1, w: 0.3, h: 3.6, d: 0.3, color: 0x394656 },
+    { x: 0, z: HOOP.boardZ, y0: HOOP.boardY0, w: HOOP.boardHalfW * 2, h: HOOP.boardY1 - HOOP.boardY0, d: 0.1, color: 0xf7f7f7, collide: false }
   ];
   const it: InteractDef[] = [
     { name: 'Spor ekipmanları', action: 'sport', x: -7, z: 5, reach: 1.6, rect: { x: -7, z: 5, w: 1.6, d: 1.6 } },
@@ -307,3 +343,163 @@ export const FENCE_SEGMENTS: { x1: number; z1: number; x2: number; z2: number }[
     { x1: p.x + gap, z1: zS, x2: x1, z2: zS }
   ];
 })();
+
+/* ------------------------------ TRAFİK, GEÇİTLER, TABELALAR ------------------------------ */
+
+export type SignalId = 'junctionNS' | 'junctionEW' | 'school';
+/** Okul yaya geçidi: kuzey-güney yolu üzerinde, okulun doğu duvarının hizasında. */
+export const SCHOOL_CROSSING_Z = -17;
+
+export interface LaneDef {
+  id: string;
+  axis: 'x' | 'z';
+  /** Şeridin sabit koordinatı (axis='z' ise x, axis='x' ise z). */
+  fixed: number;
+  dir: 1 | -1;
+  /** En yüksek hız: yürüme 5.2 < koşu 9 < bisiklet 12 < araç. */
+  speed: number;
+  cars: number;
+  /** Şerit boyunca dur çizgileri (aracın ÖN ucu bu konumu geçmemeli). */
+  stops: { s: number; signal: SignalId }[];
+}
+
+export const LANES: LaneDef[] = [
+  { id: 'ns+', axis: 'z', fixed: -LANE_X, dir: 1, speed: 14, cars: 4, stops: [{ s: SCHOOL_CROSSING_Z - 2, signal: 'school' }, { s: -9, signal: 'junctionNS' }] },
+  { id: 'ns-', axis: 'z', fixed: LANE_X, dir: -1, speed: 15.5, cars: 4, stops: [{ s: 9, signal: 'junctionNS' }, { s: SCHOOL_CROSSING_Z + 2, signal: 'school' }] },
+  { id: 'ew+', axis: 'x', fixed: LANE_X, dir: 1, speed: 13.5, cars: 2, stops: [{ s: -9, signal: 'junctionEW' }] },
+  { id: 'ew-', axis: 'x', fixed: -LANE_X, dir: -1, speed: 14.5, cars: 2, stops: [{ s: 9, signal: 'junctionEW' }] }
+];
+
+/** Işık döngüleri (saniye). Kavşakta iki yönün arasında 2 sn "hepsi kırmızı". */
+export const SIGNAL_CYCLES = {
+  junction: { nsGreen: 11, yellow: 2, allRed: 2, ewGreen: 11, total: 28 },
+  school: { green: 15, yellow: 2, red: 9, total: 26 }
+};
+
+/** Trafik ışığı direkleri: konum, baktığı yön (arabalara doğru) ve hangi ışığı gösterdiği. */
+export const TRAFFIC_POLES: { x: number; z: number; face: 'N' | 'S' | 'E' | 'W'; signal: SignalId }[] = [
+  { x: -7.4, z: -9.6, face: 'N', signal: 'junctionNS' },
+  { x: 7.4, z: 9.6, face: 'S', signal: 'junctionNS' },
+  { x: -9.6, z: 7.4, face: 'W', signal: 'junctionEW' },
+  { x: 9.6, z: -7.4, face: 'E', signal: 'junctionEW' },
+  { x: -7.4, z: SCHOOL_CROSSING_Z - 2.8, face: 'N', signal: 'school' },
+  { x: 7.4, z: SCHOOL_CROSSING_Z + 2.8, face: 'S', signal: 'school' }
+];
+/** Okul geçidindeki yaya ışıkları (kırmızı/yeşil adam). */
+export const PED_POLES: { x: number; z: number; face: 'E' | 'W' }[] = [
+  { x: -7.4, z: SCHOOL_CROSSING_Z - 1.6, face: 'E' },
+  { x: 7.4, z: SCHOOL_CROSSING_Z + 1.6, face: 'W' }
+];
+
+export type SignKind = 'speed30' | 'school' | 'crossing' | 'slow' | 'bike' | 'stop';
+/** Tabelalar: yönü "face" = tabelanın baktığı yön (sürücüye bakar). */
+export const SIGNS: { x: number; z: number; kind: SignKind; face: 'N' | 'S' | 'E' | 'W' }[] = [
+  { x: -7.4, z: -30, kind: 'speed30', face: 'N' },
+  { x: -7.4, z: -24.5, kind: 'school', face: 'N' },
+  { x: -7.4, z: SCHOOL_CROSSING_Z - 1.0, kind: 'crossing', face: 'N' },
+  { x: 7.4, z: SCHOOL_CROSSING_Z + 1.0, kind: 'crossing', face: 'S' },
+  { x: 7.4, z: -12.2, kind: 'school', face: 'S' },
+  { x: 7.4, z: -10.6, kind: 'speed30', face: 'S' },
+  { x: -12.2, z: 7.4, kind: 'crossing', face: 'W' },
+  { x: 12.2, z: -7.4, kind: 'crossing', face: 'E' },
+  { x: -60, z: -45.4, kind: 'bike', face: 'S' }
+];
+
+/** Yol üstü yazılar (yavaş / okul). */
+export const ROAD_TEXTS: { x: number; z: number; text: string; dir: 1 | -1 }[] = [
+  { x: -LANE_X, z: -36, text: 'YAVAŞ', dir: 1 },
+  { x: -LANE_X, z: -28, text: 'OKUL', dir: 1 },
+  { x: LANE_X, z: -12, text: 'OKUL', dir: -1 }
+];
+
+/* ------------------------------ NPC'LER ------------------------------ */
+
+export interface Look {
+  shirt: number; pants: number; hair: number; skin: number;
+  gender: 'boy' | 'girl'; accessory: string; style: 'tshirt' | 'hoodie' | 'uniform' | 'dress';
+}
+export interface NpcDef {
+  id: string; name: string; role: string;
+  loc: LocationId;
+  /** Şehirde dünya, iç mekanda oda merkezine göre koordinat. */
+  x: number; z: number;
+  /** Bakış yönü (model yaw'ı): 0 = +z, π = -z, π/2 = +x. */
+  facing: number;
+  mode: 'stand' | 'sit' | 'walk';
+  /** Yürüyen NPC için gidiş-dönüş noktaları (dünya/oda göreli, x,z). */
+  path?: [number, number][];
+  speed?: number;
+  /** Oturulan yüzeyin üst yüksekliği (sit için). */
+  seatTop?: number;
+  look: Look;
+  lines: string[];
+  tip?: string;
+}
+
+const L = (shirt: number, pants: number, hair: number, skin: number, gender: 'boy' | 'girl', accessory = 'none', style: Look['style'] = 'tshirt'): Look =>
+  ({ shirt, pants, hair, skin, gender, accessory, style });
+
+export const NPCS: NpcDef[] = [
+  // Ev
+  { id: 'anne', name: 'Anne', role: 'Anne', loc: 'home', x: -1, z: -1, facing: 0, mode: 'stand',
+    look: L(0xc85f83, 0x4b4f68, 0x6b3f2b, 0xe9be98, 'girl', 'none', 'dress'),
+    lines: ['Bugün okul nasıldı canım?', 'Çorba ocakta, soğutmadan ye.', 'Ev ödevlerini erteleme, sonra yorulursun.'], tip: 'Market görevleri için ürün adlarını aklında tut.' },
+  { id: 'baba', name: 'Baba', role: 'Baba', loc: 'home', x: 6.5, z: -1, facing: Math.PI, mode: 'stand',
+    look: L(0x3f6c8c, 0x2c3340, 0x2a2420, 0xd9ab84, 'boy', 'glasses', 'hoodie'),
+    lines: ['Hafta sonu bisiklet yarışı var, hazır mısın?', 'Spor yapmak hem sağlık hem moral.', 'Para kazanmak için emek vermek gerekir.'], tip: 'Yarışta köşelerde yavaşla, çite çarpmak zaman kaybettirir.' },
+  // Okul
+  { id: 'ogretmen', name: 'Ayşe Öğretmen', role: 'Öğretmen', loc: 'school', x: 0, z: -5.6, facing: 0, mode: 'stand',
+    look: L(0x4a8a65, 0x2e3a2f, 0x3b2a22, 0xe6b78f, 'girl', 'glasses', 'uniform'),
+    lines: ['Günaydın çocuklar! Defterleri açalım.', 'Merak eden öğrenci en çok öğrenen öğrencidir.'], tip: 'Her gün yeni bir soru soruyorum, cevaplarsan ödül var.' },
+  { id: 'zeynep', name: 'Zeynep', role: 'Öğrenci', loc: 'school', x: -6, z: 1.25, facing: Math.PI, mode: 'sit', seatTop: 0.5,
+    look: L(0xd96a88, 0x3a4560, 0x4a2f22, 0xe8bc95, 'girl', 'bow'),
+    lines: ['Teneffüste basketbol oynayalım mı?', 'Matematik sınavına çok çalıştım.'] },
+  { id: 'mert', name: 'Mert', role: 'Öğrenci', loc: 'school', x: 2, z: -2.75, facing: Math.PI, mode: 'sit', seatTop: 0.5,
+    look: L(0x477e9d, 0x2b3445, 0x1b1815, 0xd6a47c, 'boy', 'cap'),
+    lines: ['Bisiklet yarışına katıldın mı? Çok eğlenceli!', 'Ben hep arka sırada otururum.'] },
+  { id: 'elif', name: 'Elif', role: 'Öğrenci', loc: 'school', x: 6, z: 1.25, facing: Math.PI, mode: 'sit', seatTop: 0.5,
+    look: L(0x8d70c9, 0x353a50, 0xd6a64c, 0xf0c8a4, 'girl', 'glasses'),
+    lines: ['Kitap okumayı çok severim.', 'Öğretmenimiz bugün soru soracak, dikkat et!'] },
+  { id: 'baran', name: 'Baran', role: 'Öğrenci', loc: 'school', x: -2, z: 5.25, facing: Math.PI, mode: 'sit', seatTop: 0.5,
+    look: L(0xe0a33d, 0x30384a, 0x5a3a2a, 0xc99870, 'boy', 'none', 'hoodie'),
+    lines: ['Ben futbolu basketboldan çok severim.', 'Ders zili çalmadan koşarak gelmişim!'] },
+  // Spor salonu
+  { id: 'antrenor', name: 'Antrenör Cem', role: 'Antrenör', loc: 'sports', x: -5, z: 2, facing: Math.PI / 2, mode: 'stand',
+    look: L(0x3d8c73, 0x253d3a, 0x211c18, 0xd2a176, 'boy', 'cap', 'hoodie'),
+    lines: ['Topu al, potaya dön ve E ile at!', 'Güzel atış! Potaya bakarak at, tutturursun.'], tip: 'Potaya yaklaştıkça atış daha kolay olur.' },
+  { id: 'efe', name: 'Efe', role: 'Öğrenci', loc: 'sports', x: 6, z: -2, facing: Math.PI, mode: 'stand',
+    look: L(0xd94f45, 0x2c3340, 0x3c2b20, 0xe0b18a, 'boy', 'none'),
+    lines: ['Ben her gün on şut atarım.', 'Pota biraz yüksek ama alışırsın.'] },
+  // Market
+  { id: 'kasiyer', name: 'Kasiyer Ece', role: 'Kasiyer', loc: 'market', x: 6, z: -5.5, facing: 0, mode: 'stand',
+    look: L(0x356b49, 0x2c3340, 0x3b2a22, 0xe6b78f, 'girl', 'none', 'uniform'),
+    lines: ['Hoş geldin! Ürünleri sepete ekleyip kasada öde.', 'Bugün meyve suyu indirimde.'], tip: 'Anne ve Baba bazen belirli ürünler ister.' },
+  { id: 'nuray', name: 'Nuray Teyze', role: 'Müşteri', loc: 'market', x: 3, z: 1, facing: Math.PI, mode: 'stand',
+    look: L(0x9a5a7e, 0x4b4f68, 0xb9b9b9, 0xe4b690, 'girl', 'none', 'dress'),
+    lines: ['Bu marketin ürünleri hep taze.', 'Alışverişte listeyi unutma evladım.'] },
+  // Şehir
+  { id: 'ayse', name: 'Komşu Ayşe', role: 'Şehir sakini', loc: 'town', x: -7.4, z: 12, facing: 0, mode: 'walk',
+    path: [[-7.4, 12], [-7.4, 62]], speed: 1.7,
+    look: L(0x6d8eaa, 0x38455a, 0x2e2018, 0xe3b48c, 'girl', 'none'),
+    lines: ['Yaya geçitlerinden karşıya geçmeyi unutma.', 'Hava ne güzel, yürüyüş yapıyorum.'] },
+  { id: 'veli', name: 'Postacı Veli', role: 'Postacı', loc: 'town', x: 12, z: 7.4, facing: Math.PI / 2, mode: 'walk',
+    path: [[12, 7.4], [72, 7.4]], speed: 2.0,
+    look: L(0xe0b43d, 0x2f3b4d, 0x2a2420, 0xd5a27a, 'boy', 'cap'),
+    lines: ['Bugün çok mektup var!', 'Okul geçidinde ışık yeşilken geçme, kırmızıyken geç.'] },
+  { id: 'deniz', name: 'Deniz', role: 'Öğrenci', loc: 'town', x: -24.5, z: -11.9, facing: Math.PI / 2, mode: 'walk',
+    path: [[-24.5, -11.9], [-21.2, -11.9]], speed: 1.4,
+    look: L(0xf08a4b, 0x2f3b4d, 0x1f1a16, 0xe7bc96, 'boy', 'none'),
+    lines: ['Teneffüste burada koşuyoruz!', 'Okul avlusu çok güzel değil mi?'] },
+  { id: 'murat', name: 'Trafik Polisi Murat', role: 'Trafik polisi', loc: 'town', x: -7.4, z: -14.6, facing: Math.PI / 2, mode: 'stand',
+    look: L(0x2f4f86, 0x202a3c, 0x1c1814, 0xd5a27a, 'boy', 'cap'),
+    lines: ['Okul geçidinde kırmızı ışık yanınca karşıya geç.', 'Araçlar bizden hızlıdır, yola çıkmadan önce bak.'], tip: 'Yaya ışığı yeşil olunca araçlar durur.' },
+  { id: 'hasan', name: 'Hasan Amca', role: 'Şehir sakini', loc: 'town', x: 11, z: 10.5, facing: Math.PI, mode: 'sit', seatTop: 0.54,
+    look: L(0x7a6a58, 0x3b3f4a, 0xcfcfcf, 0xdcae88, 'boy', 'none'),
+    lines: ['Bu bankta otururum, enerjin azalınca sen de dinlen.', 'Eskiden bu şehir çok daha küçüktü.'], tip: 'Bankta oturunca enerjin azar azar dolar.' },
+  { id: 'kaan', name: 'Kaan', role: 'Yarışçı', loc: 'town', x: -57, z: -44.5, facing: Math.PI, mode: 'stand',
+    look: L(0xc47b3b, 0x2c3340, 0x2a2018, 0xdfb089, 'boy', 'headphones', 'hoodie'),
+    lines: ['Ben pistin rekortmeniyim!', 'Yarışta köşelerde yavaşlayanlar kaybeder.'] },
+  { id: 'selin', name: 'Yarış Görevlisi Selin', role: 'Yarış görevlisi', loc: 'town', x: -61, z: -44.8, facing: Math.PI, mode: 'stand',
+    look: L(0xe4a83e, 0x2c3340, 0x3b2a22, 0xe6b78f, 'girl', 'cap', 'uniform'),
+    lines: ['Yarış pistine hoş geldin! Kendi bisikletinle gelmelisin.'], tip: 'Bisikletine bin, sonra benimle konuş.' }
+];

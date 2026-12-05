@@ -54,9 +54,59 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 }
 @media(max-height:480px) and (pointer:coarse){.left{width:auto;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 10px;top:calc(8px + var(--sat))}.brand{display:none}.top{justify-content:flex-end}.left h2{font-size:12px;margin:0}.left .meter{margin:0;width:78px}.left .meter:nth-of-type(3){display:none}.left .meter label{font-size:9px}.left p,.mini,.eyebrow{display:none}#interact{bottom:calc(20px + var(--sab));left:calc(50% + 20px)}#pad{width:132px;height:132px}#pad .knob{left:46px;top:46px}#pad .up{left:46px}#pad .down{left:46px}#pad .leftkey{top:46px}#pad .rightkey{top:46px}}
 
-/* Character creator and live map */
-#creator{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:radial-gradient(circle at 50% 20%,#284b68,#0b1422 70%);padding:18px}
-#creator.hidden{display:none}.creatorCard{width:min(520px,96vw);padding:26px;border:1px solid #ffffff35;border-radius:22px;background:#10243bea;box-shadow:0 24px 80px #0009}
-.creatorCard h1{margin:0 0 6px;font-size:28px}.creatorCard p{margin:0 0 18px;color:#bfd4e5}.creatorGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.creatorGrid label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#c9dcec;font-weight:800}.creatorGrid input,.creatorGrid select{width:100%;padding:11px;border-radius:10px;border:1px solid #ffffff35;background:#1a3048;color:#fff;font:700 14px Nunito}.creatorCard button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:12px;background:#ffc857;color:#182638;font:900 15px Nunito;cursor:pointer}
-#mapPanel{position:fixed;z-index:12;inset:8% 15%;display:none;padding:20px;border-radius:20px;background:#102238f2;border:1px solid #ffffff55;box-shadow:0 20px 70px #0009;color:#fff}#mapPanel.show{display:block}#mapPanel strong{font-size:20px}#mapPanel .mapClose{float:right;color:#ffc857;font-weight:900}.mapCanvas{position:relative;height:calc(100% - 70px);min-height:260px;margin-top:14px;border-radius:14px;overflow:hidden;background:linear-gradient(35deg,#6c9c5b,#7caf64)}.mapRoad{position:absolute;left:0;right:0;top:47%;height:18%;background:#48515c;border-block:4px solid #d9d1b2}.mapRoad:after{content:'';position:absolute;left:48%;top:-4px;bottom:-4px;width:10%;background:#48515c;border-inline:4px solid #d9d1b2}.mapCanvas b{position:absolute;padding:7px 10px;border-radius:8px;background:#17304cdd;font-size:12px}.mapHome{left:14%;top:72%}.mapSchool{left:12%;top:14%}.mapMarket{right:12%;top:18%}.mapSport{right:12%;bottom:16%}.mapRace{left:42%;top:8%}#mapPlayer{position:absolute;left:50%;top:50%;font-size:24px;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px #000)}#mapPanel small{display:block;color:#bcd1df;margin-top:8px}
-@media(max-width:650px){#mapPanel{inset:7% 4%;padding:12px}.creatorCard{padding:18px}.creatorCard h1{font-size:22px}}
+
+/* ---- Giriş ekranı (karakter oluşturucu) ---- */
+body.creating .hud,body.creating #mobile,body.creating #crosshair,body.creating #interact,body.creating #statusBar{display:none!important}
+#creator{position:fixed;z-index:30;top:0;right:0;bottom:0;width:min(400px,100vw);display:none;padding:14px;overflow-y:auto;background:linear-gradient(90deg,#0b142200,#0b1422d9 18%,#0b1422ee);pointer-events:none}
+body.creating #creator{display:block}
+.creatorCard{pointer-events:auto;padding:20px;border:1px solid #ffffff30;border-radius:20px;background:#10243bf0;box-shadow:0 24px 80px #0009}
+.creatorCard h1{margin:0 0 4px;font-size:24px}.creatorCard>p{margin:0 0 14px;color:#bfd4e5;font-size:13px}
+.cfield{margin:12px 0}.cfield>label{display:block;font-size:11px;color:#c9dcec;font-weight:900;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
+.cfield input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px solid #ffffff40;background:#0a1626;color:#fff;font:700 15px Nunito,system-ui;outline:none}
+.cfield input[type=text]:focus{border-color:var(--gold)}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts button{padding:8px 12px;border-radius:11px;border:1px solid #ffffff3a;background:#0e1d31;color:#dbe8f3;font:800 12px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
+.opts button.sel{background:var(--gold);color:#253247;border-color:var(--gold)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid #ffffff30;cursor:pointer;padding:0;touch-action:manipulation}
+.swatches button.sel{border-color:#fff;box-shadow:0 0 0 3px var(--gold)}
+#startGame{width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:var(--gold);color:#253247;font:900 16px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
+@media(max-width:700px),(max-aspect-ratio:1/1){
+  #creator{top:auto;left:0;width:100%;max-height:58vh;background:none;padding:8px}
+  .creatorCard{padding:14px}.creatorCard h1{font-size:19px}.creatorCard>p{display:none}.cfield{margin:8px 0}
+}
+
+/* ---- Diyalog ---- */
+#dialog{position:fixed;z-index:14;left:50%;bottom:calc(24px + var(--sab));transform:translateX(-50%);width:min(680px,94vw);padding:16px 18px;border-radius:18px;background:#0f2036f4;border:1px solid #ffffff44;box-shadow:0 16px 50px #000a;touch-action:manipulation}
+#dialog.hidden{display:none}
+.dname{font-weight:900;color:var(--gold);letter-spacing:.6px;margin-bottom:6px;font-size:14px}
+.dtext{font-size:15px;line-height:1.5;min-height:46px;font-weight:600}
+.dchoices{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.dchoices button{text-align:left;padding:10px 14px;border-radius:12px;border:1px solid #ffffff40;background:#18304d;color:#fff;font:800 13px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
+.dchoices button:hover,.dchoices button:active{background:var(--gold);color:#253247}
+.dhint{margin-top:8px;font-size:10px;color:#9db6ca}
+body.touch .dhint{display:none}
+
+/* ---- Harita ---- */
+#mapPanel{position:fixed;z-index:13;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,calc(92vh - 70px),700px);padding:14px;border-radius:18px;background:#0f2036f6;border:1px solid #ffffff55;box-shadow:0 20px 70px #000b}
+#mapPanel.hidden{display:none}
+.mapHead{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:13px}.mapHead span{flex:1;color:#ffd36a;font-weight:800;font-size:12px}
+.mapHead button{padding:7px 11px;border-radius:10px;border:1px solid #ffffff40;background:#18304d;color:#fff;font:800 12px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
+#mapCanvas{width:100%;aspect-ratio:1/1;border-radius:12px;display:block;background:#6aa150}
+.mapLegend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:#c5d8e7}.mapLegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+
+/* ---- Görev listesi, yarış, durum, banner ---- */
+#questList{margin:6px 0 10px;display:flex;flex-direction:column;gap:6px}
+.q{padding:7px 9px;border-radius:10px;background:#ffffff12;border-left:3px solid #ffffff55;font-size:11px;line-height:1.35;color:#d5e4f0}
+.q b{color:#fff}.q .qp{float:right;color:#ffd36a;font-weight:900}.q.offered{border-color:#8fd5ff}.q.active{border-color:#ffd36a}.q.done{border-color:#4cd98c;background:#4cd98c22}.q.claimed{opacity:.55;border-color:#777}
+#statusBar{position:fixed;z-index:4;top:calc(150px + var(--sat));left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:12px;background:#10233bd9;border:1px solid #ffffff2a;font-weight:800;font-size:12px;display:none;pointer-events:none;white-space:nowrap}
+#raceHud{position:fixed;z-index:4;top:calc(150px + var(--sat));left:50%;transform:translateX(-50%);padding:9px 18px;border-radius:14px;background:#2a1710e6;border:1px solid #ffb35a88;font-weight:900;font-size:15px;display:none;pointer-events:none;white-space:nowrap}
+#banner{position:fixed;z-index:9;left:50%;top:34%;transform:translate(-50%,-50%) scale(.8);font-weight:900;font-size:clamp(42px,12vw,110px);color:#fff;text-shadow:0 6px 28px #000c,0 0 0 #000;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#banner small{display:block;font-size:.3em;color:#ffd36a;margin-top:6px}
+#crosshair.aim{display:block!important;border-color:#fff;opacity:.9}#crosshair.aimok{border-color:#47e08d;box-shadow:0 0 12px #47e08d;opacity:1;width:14px;height:14px}
+body.creating #crosshair{display:none!important}
+@media(max-width:700px){#statusBar{top:calc(104px + var(--sat));font-size:10px}#raceHud{top:calc(104px + var(--sat));font-size:12px;padding:6px 12px}.actions .row{gap:6px}.actions button{min-width:46px;padding:0 10px}.actions button.big{width:74px;height:74px}.q{font-size:9px;padding:5px 7px}}
+@media(max-height:480px) and (pointer:coarse){.left #questList{display:none}.left .eyebrow{display:none}#dialog{bottom:calc(8px + var(--sab));padding:10px 14px}.dtext{font-size:13px;min-height:30px}.dchoices{flex-direction:row;flex-wrap:wrap}.dchoices button{padding:7px 10px;font-size:12px}#mapPanel{width:min(78vw,calc(100vh - 50px))}}
+
+@media(max-width:700px){body.dialogue .hud.left{display:none}body.dialogue #interact{display:none!important}}

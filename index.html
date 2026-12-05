@@ -7,7 +7,7 @@
 <title>School Life Simulator</title>
 </head>
 <body class="creating">
-<canvas id="renderCanvas"></canvas>
+<canvas id="renderCanvas" tabindex="-1"></canvas>
 <div id="loading">Dünya yükleniyor…</div>
 <div id="crosshair"></div>
 
@@ -30,7 +30,39 @@
   <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala · C: kamera · E: etkileşim · M: harita</div>
 </div>
 
-<div class="hud panel right"><b>KEŞFET</b><div>🏠 Aile evi<br>🏫 Okul<br>🛒 Market<br>⚽ Spor salonu<br>🚲 Bisiklet pisti<br>🗺️ M: Harita</div></div>
+<div class="hud playTools">
+  <div class="playButtons">
+    <button type="button" id="openCollection" aria-label="Başarılar ve ödüller"><span id="starCount">⭐ 0</span></button>
+    <button type="button" id="openSettings" aria-label="Oyun ayarları">⚙ Ayarlar</button>
+  </div>
+  <button type="button" id="minimapButton" aria-label="Şehir haritasını aç">
+    <canvas id="miniMap" width="176" height="124" aria-hidden="true"></canvas>
+    <span id="miniPlace">Şehir</span>
+  </button>
+</div>
+
+<dialog id="progressPanel" aria-labelledby="progressTitle">
+  <header><h2 id="progressTitle"></h2><button type="button" id="closeProgress" aria-label="Kapat" autofocus>✕</button></header>
+  <section id="collectionView" hidden>
+    <p id="collectionStars"></p>
+    <h3>Rozetler</h3><ul id="badgeList"></ul>
+    <h3>Kıyafetler ve alanlar</h3><ul id="wardrobe"></ul>
+  </section>
+  <section id="settingsView" hidden>
+    <label for="gameVolume">Efekt sesi <output id="volumeValue" for="gameVolume"></output></label>
+    <div class="volumeControls">
+      <input type="range" id="gameVolume" min="0" max="100" step="5">
+      <button type="button" id="testSound">Sesi dene</button>
+    </div>
+    <label for="gameQuality">Grafik kalitesi</label>
+    <select id="gameQuality">
+      <option value="low">Düşük</option><option value="normal">Normal</option><option value="high">Yüksek</option>
+    </select>
+    <label class="checkSetting"><input type="checkbox" id="showMinimap"> Mini haritayı göster</label>
+    <button type="button" id="saveGame">Şimdi kaydet</button>
+  </section>
+  <p id="progressStatus" role="status"></p>
+</dialog>
 
 <div id="statusBar"></div>
 <div id="raceHud"></div>

@@ -11,6 +11,13 @@ export class MapUi {
   private where = document.getElementById('mapWhere')!;
   private ctx = this.canvas.getContext('2d')!;
   private base: HTMLCanvasElement;
+  private mini = document.getElementById('miniMap') as HTMLCanvasElement;
+  private miniContext = this.mini.getContext('2d')!;
+  private miniButton = document.getElementById('minimapButton')!;
+  private miniPlace = document.getElementById('miniPlace')!;
+  private lastMini = -Infinity;
+
+  setMinimap(visible: boolean): void { this.miniButton.hidden = !visible; }
 
   constructor() {
     document.getElementById('mapClose')?.addEventListener('click', () => this.close());
@@ -46,7 +53,7 @@ export class MapUi {
     c.fillStyle = '#2f7a3a'; for (const t of TREES) { c.beginPath(); c.arc(this.X(t.x), this.Y(t.z), 1.3 * k, 0, 7); c.fill(); }
     c.fillStyle = '#6b4a2b'; for (const b of BENCHES) c.fillRect(this.X(b.x - 1.2), this.Y(b.z - 0.4), 2.4 * k, 0.8 * k);
     // Binalar
-    const colors: Record<string, string> = { school: '#4b8cc4', market: '#c9733c', home: '#b5534a', sports: '#5f7fa6' };
+    const colors: Record<string, string> = { school: '#4b8cc4', market: '#c9733c', home: '#b5534a', sports: '#5f7fa6', club: '#526e55' };
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const b of BUILDINGS) {
       rect(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2, colors[b.id]);
@@ -63,19 +70,38 @@ export class MapUi {
 
   /** Harita açıkken her karede çağrılır. */
   draw(info: MapInfo, time: number): void {
+    if (!this.miniButton.hidden && time - this.lastMini > 0.1) {
+      this.lastMini = time;
+      const c = this.miniContext;
+      const k = this.s();
+      const w = this.mini.width, h = this.mini.height;
+      const scale = 1.4;
+      c.fillStyle = '#10233b';
+      c.fillRect(0, 0, w, h);
+      const x = Math.max(0, Math.min(this.base.width - w / scale, this.X(info.x) - w / (2 * scale)));
+      const y = Math.max(0, Math.min(this.base.height - h / scale, this.Y(info.z) - h / (2 * scale)));
+      c.drawImage(this.base, x, y, w / scale, h / scale, 0, 0, w, h);
+      this.marker(c, (this.X(info.x) - x) * scale, (this.Y(info.z) - y) * scale, info, k * scale);
+      if (this.miniPlace.textContent !== info.place) this.miniPlace.textContent = info.place;
+    }
     if (!this.isOpen) return;
     const c = this.ctx, k = this.s();
     c.drawImage(this.base, 0, 0);
     const px = this.X(info.x), py = this.Y(info.z);
     const pulse = 1 + 0.25 * Math.sin(time * 4);
     c.fillStyle = 'rgba(230,57,70,.28)'; c.beginPath(); c.arc(px, py, 4.2 * k * pulse, 0, 7); c.fill();
-    const ang = Math.atan2(info.dirZ, info.dirX);
-    c.save(); c.translate(px, py); c.rotate(ang);
-    c.fillStyle = '#e63946'; c.strokeStyle = '#fff'; c.lineWidth = 2.5;
-    c.beginPath(); c.moveTo(2.8 * k, 0); c.lineTo(-1.8 * k, 1.9 * k); c.lineTo(-0.8 * k, 0); c.lineTo(-1.8 * k, -1.9 * k); c.closePath(); c.fill(); c.stroke();
-    c.restore();
+    this.marker(c, px, py, info, k);
     c.fillStyle = '#fff'; c.strokeStyle = '#10233b'; c.lineWidth = 4; c.font = `bold ${Math.round(4.2 * k)}px Arial`; c.textAlign = 'center';
     c.strokeText('SEN', px, py - 5 * k); c.fillText('SEN', px, py - 5 * k);
     this.where.textContent = info.indoors ? `İçeridesin: ${info.place} (kapı konumu gösteriliyor)` : `Konum: ${info.place}`;
+  }
+
+  private marker(c: CanvasRenderingContext2D, px: number, py: number, info: MapInfo, k: number): void {
+    c.save();
+    c.translate(px, py);
+    c.rotate(Math.atan2(info.dirZ, info.dirX));
+    c.fillStyle = '#e63946'; c.strokeStyle = '#fff'; c.lineWidth = 2.5;
+    c.beginPath(); c.moveTo(2.8 * k, 0); c.lineTo(-1.8 * k, 1.9 * k); c.lineTo(-0.8 * k, 0); c.lineTo(-1.8 * k, -1.9 * k); c.closePath(); c.fill(); c.stroke();
+    c.restore();
   }
 }

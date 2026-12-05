@@ -23,6 +23,13 @@ Render: Static Site, `render.yaml` otomatik okunur (build `npm ci && npm run bui
 - **Harita (M / 🗺️):** Yollar, binalar, pist ve konumun/yönün. Binadaysan kapı konumu gösterilir.
 - **Trafik:** Kavşakta ve okul geçidinde trafik ışıkları (araçlara bağlı), yaya geçidi ve yaya ışığı, dur çizgileri, tabelalar, yol yazıları. Araçlar yürüme/koşma/bisikletten hızlıdır (13.5–15.5), kırmızıda durur, kuyruk olur, yayaya frenler.
 
+## Kayıt, yıldızlar ve ayarlar
+
+- Oyun aynı tarayıcıda ve aynı site adresinde tek kayıt kullanır. Oyun düzenli olarak ve sayfadan ayrılırken otomatik kaydedilir. **Ayarlar → Şimdi kaydet** ile istediğin zaman kaydedebilirsin. Açılışta **Devam et** düğmesini kullan.
+- Günlük görevleri tamamladıkça yıldız, ilk önemli başarılarında rozet kazanırsın. Üstteki yıldız düğmesinden koleksiyonu aç. İki yıldızda kulüp ceketi, üç yıldızda altın madalya ve Kulüp Evi açılır. Yıldızlar harcanmaz.
+- Mini haritaya tıklayarak şehir haritasını açabilirsin. Ayarlarda efekt sesi, grafik kalitesi ve mini harita görünürlüğü bulunur.
+- Devam ederken oyunun ilerlemesi ve konumun geri gelir. Yarım kalan yarışlar ve anlık fizik hareketleri sıfırlanır.
+
 ## Kontroller
 - Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera, M harita. Fare: tıkla = kamera döndür.
 - Mobil: sol altta yön tuşu (çapraz dahil), boş yerde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ, ETKİLEŞ, 📷, 🗺️.
@@ -34,9 +41,9 @@ src/world/   layout (şehir, iç mekan, pist, trafik, NPC verisi) · colliders
 src/render/  materials (doku + birleştirilmiş geometri) · town · roadside · interiors · atmosphere
 src/entities/ character (görünüm seçenekleri, oturma pozu) · npc · bike · traffic
 src/game/    game (ana döngü) · dialogues/dialogueUi · mapUi · creator · hud
-tests/       Vitest: 79 test
+tests/       Vitest: oyun sistemleri, dünya ve kayıt
 legacy/      Eski prototipler (derlemeye dahil değil)
 ```
 
 ## Henüz yapılmadı
-Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, kayıt/yükleme, NPC'lerin günlük rutinleri (şimdilik sabit ya da yürüyüş döngüsü). Modeller prosedürel voxel kutulardır.
+Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, NPC'lerin günlük rutinleri (şimdilik sabit ya da yürüyüş döngüsü). Modeller prosedürel voxel kutulardır.

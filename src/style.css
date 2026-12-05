@@ -19,8 +19,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 .fill.warm{background:linear-gradient(90deg,#ff9d54,#ffda70)}.fill.pink{background:linear-gradient(90deg,#ff7aa8,#ffc0d6)}
 .mini{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:11px;color:#e7c77e;font-weight:700}
 .hint{padding:10px 0 0;margin-top:10px;border-top:1px solid #ffffff1a;font-size:11px;color:#c7dced;line-height:1.5}
-.right{right:calc(16px + var(--sar));top:calc(112px + var(--sat));padding:12px;width:170px}
-.right b{display:block;font-size:12px;margin-bottom:7px}.right div{font-size:11px;color:#c5d8e7;line-height:1.8}
 #toast{position:fixed;z-index:6;top:calc(92px + var(--sat));left:50%;transform:translateX(-50%);max-width:min(560px,92vw);text-align:center;padding:11px 18px;border-radius:12px;background:#13253bef;border:1px solid #ffffff33;font-weight:800;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
 #crosshair{position:fixed;left:50%;top:50%;width:6px;height:6px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);z-index:2;opacity:.45;pointer-events:none}
@@ -39,7 +37,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
 .actions button.big{width:84px;height:84px;border-radius:50%;font-size:13px;background:#c46d2fe0}
 .actions button[data-action=use]{background:#b7791fe0;height:48px;padding:0 20px}
 .actions button:active,.actions button.active{background:#ffc857;color:#253247}
-@media(pointer:coarse){#mobile{display:flex}.hint,.right,#crosshair{display:none}}
+@media(pointer:coarse){#mobile{display:flex}.hint,#crosshair{display:none}}
 @media(max-width:700px){
   .top{top:calc(8px + var(--sat));left:calc(8px + var(--sal));right:calc(8px + var(--sar))}
   .brand{min-width:0;padding:8px 10px}.brand b{font-size:12px}.brand small{font-size:8px}
@@ -48,7 +46,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:no
   .left{top:calc(66px + var(--sat));left:calc(8px + var(--sal));width:176px;padding:9px 11px}
   .left h2{font-size:14px;margin:3px 0}.left p{font-size:10px;margin-bottom:5px}.meter{margin:5px 0}.mini{font-size:10px}
   .left .meter:nth-of-type(3){display:none}
-  .right{display:none}
   #toast{top:calc(60px + var(--sat))}
   #interact{bottom:calc(190px + var(--sab))}
 }
@@ -105,6 +102,71 @@ body.touch .dhint{display:none}
 #banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #banner small{display:block;font-size:.3em;color:#ffd36a;margin-top:6px}
 #crosshair.aim{display:block!important;border-color:#fff;opacity:.9}#crosshair.aimok{border-color:#47e08d;box-shadow:0 0 12px #47e08d;opacity:1;width:14px;height:14px}
+/* Mini harita ve oyun menüsü */
+.playTools {
+  top: calc(112px + var(--sat));
+  right: calc(16px + var(--sar));
+  width: 176px;
+  display: grid;
+  gap: 7px;
+  justify-items: end;
+}
+.playButtons { display: flex; gap: 6px; }
+.playTools button, #progressPanel button, #progressPanel select {
+  min-height: 40px;
+  padding: 7px 11px;
+  border: 1px solid #ffffff40;
+  border-radius: 10px;
+  background: #152940;
+  color: #fff;
+  font: 800 13px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+}
+.playTools button { pointer-events: auto; }
+.playTools button:focus-visible, #progressPanel :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#minimapButton { padding: 0; overflow: hidden; display: grid; width: 100%; }
+#minimapButton[hidden] { display: none; }
+#miniMap { display: block; width: 100%; height: auto; }
+#miniPlace { padding: 5px 8px; }
+#progressPanel {
+  width: min(94vw, 510px);
+  max-height: min(88dvh, 690px);
+  padding: 17px;
+  overflow: auto;
+  color: #fff;
+  border: 1px solid #ffffff45;
+  border-radius: 17px;
+  background: #10233b;
+  box-shadow: 0 16px 50px #0009;
+}
+#progressPanel::backdrop { background: #081525b8; }
+#progressPanel header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#progressPanel h2 { margin: 0; font-size: 22px; }
+#progressPanel h3 { margin: 16px 0 6px; font-size: 16px; color: #bbd6ea; }
+#progressStatus { margin: 8px 0 0; color: #ffdb89; }
+#progressStatus:empty { display: none; }
+#collectionStars { color: var(--gold); font-weight: 900; margin: 12px 0; }
+#badgeList, #wardrobe { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+#badgeList li, #wardrobe li { border-radius: 8px; background: #1a334e; padding: 8px 10px; }
+#badgeList span { display: block; }
+#badgeList span, #wardrobe span { font-size: 13px; color: #c7def0; }
+#wardrobe li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#settingsView label { display: block; margin: 14px 0 5px; font-weight: 800; }
+#settingsView label.checkSetting { display: flex; align-items: center; gap: 8px; margin: 12px 0 16px; }
+#settingsView input[type="checkbox"] { width: 19px; height: 19px; }
+.volumeControls { display: flex; align-items: center; gap: 10px; }
+.volumeControls input { flex: 1; min-width: 0; accent-color: var(--gold); }
+#volumeValue { color: var(--gold); margin-left: 6px; }
+#progressPanel #saveGame { background: var(--gold); color: #253247; }
+@media (max-width: 700px), (pointer: coarse) {
+  .playTools { top: calc(66px + var(--sat)); right: calc(8px + var(--sar)); width: 124px; }
+  .playTools button { font-size: 11px; padding: 6px; }
+  #minimapButton { padding: 0; }
+}
+@media (max-height: 480px) and (pointer: coarse) {
+  .playTools { top: calc(52px + var(--sat)); width: 112px; }
+}
+
 body.creating #crosshair{display:none!important}
 @media(max-width:700px){#statusBar{top:calc(104px + var(--sat));font-size:10px}#raceHud{top:calc(104px + var(--sat));font-size:12px;padding:6px 12px}.actions .row{gap:6px}.actions button{min-width:46px;padding:0 10px}.actions button.big{width:74px;height:74px}.q{font-size:9px;padding:5px 7px}}
 @media(max-height:480px) and (pointer:coarse){.left #questList{display:none}.left .eyebrow{display:none}#dialog{bottom:calc(8px + var(--sab));padding:10px 14px}.dtext{font-size:13px;min-height:30px}.dchoices{flex-direction:row;flex-wrap:wrap}.dchoices button{padding:7px 10px;font-size:12px}#mapPanel{width:min(78vw,calc(100vh - 50px))}}

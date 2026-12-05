@@ -11,7 +11,7 @@ export interface PoseState {
 }
 
 export type Gender = 'boy' | 'girl' | 'other';
-export type OutfitStyle = 'tshirt' | 'hoodie' | 'uniform' | 'dress';
+export type OutfitStyle = 'tshirt' | 'hoodie' | 'uniform' | 'dress' | 'varsity';
 export type HairStyle = 'short' | 'long' | 'ponytail';
 
 export interface Appearance {
@@ -19,7 +19,7 @@ export interface Appearance {
   gender: Gender;
   shirt: number; pants: number; skin: number; hair: number;
   style: OutfitStyle; hairStyle: HairStyle;
-  accessory: string;           // none | cap | glasses | headphones | bow
+  accessory: string;           // none | cap | glasses | headphones | bow | medal
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -68,9 +68,13 @@ export class Character {
       box(0.12, 0.4, 0.05, mat(0x1d2330), 0, 1.45, 0.25, this.body);              // kravat
     }
     if (style === 'hoodie') box(0.7, 0.3, 0.34, shirtM, 0, 1.72, -0.28, this.body); // kapüşon
+    if (style === 'varsity') {
+      box(0.05, 0.9, 0.04, mat(0xf3e7c8), 0, 1.28, 0.23, this.body);
+      box(0.18, 0.18, 0.04, mat(0xffd16b), 0.23, 1.54, 0.24, this.body);
+    }
     if (style === 'dress') box(1.0, 0.5, 0.62, accentM, 0, 0.86, 0, this.body);     // etek
     box(0.55, 0.7, 0.28, mat(style === 'uniform' ? 0x2e4a75 : 0xd45b42), 0, 1.3, -0.36, this.body); // sırt çantası
-    const sleeve = style === 'hoodie' || style === 'uniform' ? shirtM : accentM;
+    const sleeve = style === 'varsity' ? mat(0xf3e7c8) : style === 'uniform' ? shirtM : accentM;
     this.armL = limb(-0.56, 1.7, 0.26, 0.85, sleeve, this.body, skinM);
     this.armR = limb(0.56, 1.7, 0.26, 0.85, sleeve, this.body, skinM);
 
@@ -87,6 +91,10 @@ export class Character {
     box(0.14, 0.04, 0.04, mat(0xb86a5a), 0, 0.15, 0.32, this.head);
     // Aksesuarlar
     switch (ap.accessory) {
+      case 'medal':
+        box(0.09, 0.32, 0.06, mat(0x447ba8), 0, 1.51, 0.28, this.body);
+        box(0.23, 0.23, 0.07, mat(0xf0ba42), 0, 1.29, 0.29, this.body);
+        break;
       case 'cap': box(0.7, 0.16, 0.7, mat(0xe6b94f), 0, 0.76, 0, this.head); box(0.5, 0.06, 0.36, mat(0xc99a2f), 0, 0.68, 0.48, this.head); break;
       case 'glasses': box(0.25, 0.13, 0.05, mat(0x20252b), -0.15, 0.36, 0.35, this.head); box(0.25, 0.13, 0.05, mat(0x20252b), 0.15, 0.36, 0.35, this.head); box(0.08, 0.04, 0.05, mat(0x20252b), 0, 0.38, 0.35, this.head); break;
       case 'headphones': {
@@ -96,6 +104,17 @@ export class Character {
       case 'bow': box(0.3, 0.2, 0.12, mat(0xe0508a), 0.22, 0.74, 0.16, this.head); box(0.1, 0.1, 0.12, mat(0xb03068), 0.22, 0.74, 0.18, this.head); break;
       default: break;
     }
+  }
+
+  dispose(): void {
+    const materials = new Set<THREE.Material>();
+    this.group.traverse(node => {
+      if (node instanceof THREE.Mesh) {
+        node.geometry.dispose();
+        materials.add(node.material as THREE.Material);
+      }
+    });
+    materials.forEach(material => material.dispose());
   }
 
   /** Birinci şahıs kamerada gövdeyi gizler. */

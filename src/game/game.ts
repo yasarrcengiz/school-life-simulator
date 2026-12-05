@@ -4,6 +4,8 @@ import type { Box } from '../core/collision';
 import { Input } from '../core/input';
 import { BallSim, BALL_R, shoot as shootBall } from '../core/ball';
 import { QuestBoard } from '../core/quests';
+import { BADGES, EXPLORATION_PLACES, Progress, REWARDS } from '../core/progress';
+import type { BadgeId } from '../core/progress';
 import type { Giver, QuestEvent } from '../core/quests';
 import { CHECKPOINTS, PlayerRace, Racer, makeRacers, pathPoint, placeOf, prizeFor, stepRacer } from '../core/race';
 import { Atmosphere } from '../render/atmosphere';
@@ -22,6 +24,10 @@ import { Hud } from './hud';
 import { DialogueUi } from './dialogueUi';
 import { buildDialogue } from './dialogues';
 import { MapUi } from './mapUi';
+import { loadSettings, storeSave, storeSettings } from './persistence';
+import type { SaveData, Settings } from './persistence';
+import { ProgressUi } from './progressUi';
+import { Sounds } from './sounds';
 
 interface Interaction {
   name: string;
@@ -44,7 +50,7 @@ type RaceState = 'idle' | 'countdown' | 'racing' | 'finished';
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const LOC_NAMES: Record<LocationId, string> = {
-  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu'
+  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu', club: 'Kulüp evi'
 };
 const BENCH_TOP = 0.54;
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -56,7 +62,20 @@ export class Game {
   private atmosphere: Atmosphere;
   private input: Input;
   private hud = new Hud();
-  private dialogue = new DialogueUi();
+  private dialogue = new DialogueUi(() => { this.save(); });
+  private progress = new Progress();
+  private settings = loadSettings();
+  private sounds = new Sounds();
+  private progressUi = new ProgressUi({
+    equip: appearance => { this.setAppearance(appearance); if (!this.save()) this.hud.toast('Kıyafet kaydedilemedi.'); },
+    settings: settings => {
+      this.applySettings(settings);
+      return storeSettings(settings);
+    },
+    save: () => this.save() ? 'Oyun bu tarayıcıya kaydedildi.' : 'Oyun kaydedilemedi. Tarayıcı depolamasını kontrol et.',
+    sample: () => { void this.sounds.enable().then(() => this.sounds.play('sample')); }
+  });
+  private lastSave = 0;
   private map = new MapUi();
   private town: TownScene;
   private traffic = new Traffic();
@@ -113,8 +132,6 @@ export class Game {
     const coarse = matchMedia('(pointer:coarse)').matches;
     if (coarse) document.body.classList.add('touch');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
-    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(65, 1, 0.1, 520);
@@ -191,7 +208,14 @@ export class Game {
     this.px = SPAWN_TOWN.x; this.pz = SPAWN_TOWN.z; this.yaw = SPAWN_TOWN.yaw; this.facing = 0;
     this.character.group.position.set(this.px, 0, this.pz);
     this.snapCamera();
-    this.resize();
+    this.applySettings(this.settings);
+    document.getElementById('openCollection')!.addEventListener('click', () => this.openProgress('collection'));
+    document.getElementById('openSettings')!.addEventListener('click', () => this.openProgress('settings'));
+    document.getElementById('minimapButton')!.addEventListener('click', () => {
+      if (this.mode === 'play' && !this.dialogue.isOpen) this.map.toggle();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    addEventListener('pagehide', () => { this.save(); });
     addEventListener('resize', () => this.resize());
     addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
     this.refreshHud(true);
@@ -204,25 +228,120 @@ export class Game {
   setAppearance(a: Appearance): void {
     this.appearance = { ...a };
     this.scene.remove(this.character.group);
+    this.character.dispose();
     this.character = new Character(this.appearance);
     this.scene.add(this.character.group);
     const pos = this.mode === 'creator' ? Game.PREVIEW : { x: this.px, z: this.pz };
     this.character.group.position.set(pos.x, this.mode === 'creator' ? 0 : this.py, pos.z);
     this.character.group.rotation.y = this.mode === 'creator' ? 0 : this.facing;
+    this.character.setBodyVisible(this.mode === 'creator' || !this.firstPerson);
     this.hud.setPlayer(a.name);
   }
 
-  start(): void {
+  start(appearance: Appearance, saved: SaveData | null): void {
+    if (this.mode === 'play') return;
     this.mode = 'play';
     this.input.enabled = true;
     document.body.classList.remove('creating');
     this.camera.clearViewOffset();
-    this.facing = 0; this.yaw = SPAWN_TOWN.yaw; this.pitch = -0.28;
+    if (saved) this.restore(saved);
+    this.setAppearance(appearance);
     this.snapCamera();
     this.board.sync(this.day);
-    this.hud.toast(`Hoş geldin ${this.appearance.name}! Anne ve Baba'dan görev alabilirsin. Harita için M.`);
-    this.hud.setPlayer(this.appearance.name);
-    this.canvas.focus?.();
+    this.refreshHud(true);
+    this.hud.toast(saved ? `Tekrar hoş geldin, ${this.appearance.name}!` :
+      `Hoş geldin ${this.appearance.name}! Anne ve Baba'dan görev alabilirsin. Harita için M.`);
+    if (!this.save()) this.hud.toast('Bu tarayıcıda oyun kaydedilemedi.');
+    void this.sounds.enable();
+    this.canvas.focus();
+  }
+
+  private save(): boolean {
+    if (this.mode !== 'play') return false;
+    this.lastSave = this.clock;
+    const { Anne, Baba } = this.board.quests;
+    const today = this.board.day === this.day;
+    return storeSave({
+      version: 1, appearance: this.appearance, day: this.day, minute: this.minute,
+      loc: this.loc.id, x: this.px, y: this.py, z: this.pz, yaw: wrapA(this.yaw), pitch: this.pitch,
+      facing: wrapA(this.facing), firstPerson: this.firstPerson,
+      money: this.money, energy: this.energy, hunger: this.hunger, happiness: this.happiness, study: this.study,
+      shots: this.shots, made: this.made, stars: this.progress.stars, badges: [...this.progress.badges],
+      visited: [...this.progress.visited], flags: [...this.flags], cart: [...this.cart.keys()],
+      bike: { x: this.bike.group.position.x, z: this.bike.group.position.z, rotation: wrapA(this.bike.group.rotation.y), riding: this.riding },
+      quests: {
+        Anne: today ? { state: Anne.state, progress: Anne.progress } : { state: 'offered', progress: 0 },
+        Baba: today ? { state: Baba.state, progress: Baba.progress } : { state: 'offered', progress: 0 }
+      }
+    });
+  }
+
+  private restore(saved: SaveData): void {
+    this.day = saved.day; this.minute = saved.minute;
+    this.money = saved.money; this.energy = saved.energy; this.hunger = saved.hunger;
+    this.happiness = saved.happiness; this.study = saved.study;
+    this.shots = saved.shots; this.made = saved.made;
+    this.progress.stars = saved.stars;
+    saved.badges.forEach(badge => this.progress.badges.add(badge));
+    saved.visited.forEach(id => this.progress.visited.add(id));
+    this.flags = new Set(saved.flags);
+    for (const product of PRODUCTS) if (saved.cart.includes(product.name)) this.cart.set(product.name, product.price);
+    this.board.sync(this.day);
+    for (const giver of ['Anne', 'Baba'] as const) {
+      const quest = this.board.quests[giver];
+      const state = saved.quests[giver].state;
+      quest.state = state;
+      quest.progress = state === 'done' || state === 'claimed' ? quest.target :
+        state === 'active' ? Math.min(quest.target - 1, saved.quests[giver].progress) : 0;
+    }
+    const id = saved.loc === 'club' && saved.stars < REWARDS.club ? 'town' : saved.loc;
+    const loc = this.locations[id];
+    const [minX, maxX, minZ, maxZ] = loc.bounds;
+    const safe = id === saved.loc && saved.x >= minX && saved.x <= maxX && saved.z >= minZ &&
+      saved.z <= maxZ && !loc.world.collidesAt(saved.x, saved.z, saved.y, 0.4);
+    const room = id === 'town' ? null : ROOMS[id];
+    const position = safe ? saved : room ? roomEntry(room) : SPAWN_TOWN;
+    this.switchTo(loc);
+    if (room) this.atmosphere.setRoom(room.cx, room.cz, room.w, room.d, true);
+    this.px = position.x; this.pz = position.z; this.py = safe ? saved.y : 0;
+    this.grounded = this.py === loc.world.groundAt(this.px, this.pz, this.py, 0.4);
+    this.yaw = safe ? saved.yaw : room ? 0 : SPAWN_TOWN.yaw;
+    this.facing = safe ? saved.facing : room ? Math.PI : 0;
+    this.pitch = saved.pitch;
+    this.firstPerson = saved.firstPerson;
+    this.riding = safe && loc.id === 'town' && saved.bike.riding;
+    const bikeX = this.riding ? this.px : saved.bike.x;
+    const bikeZ = this.riding ? this.pz : saved.bike.z;
+    this.bike.group.position.set(bikeX, 0, bikeZ);
+    this.bike.group.rotation.y = saved.bike.rotation;
+    const bike = this.locations.town.interactions.find(it => it.name === 'Bisiklet')!;
+    bike.x = bikeX; bike.z = bikeZ;
+  }
+
+  private openProgress(view: 'collection' | 'settings'): void {
+    if (this.mode !== 'play' || this.dialogue.isOpen || this.progressUi.isOpen || performance.now() < this.transitionUntil) return;
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    void this.sounds.enable();
+    this.map.close();
+    this.progressUi.show(view, this.progress, this.appearance, this.settings);
+  }
+
+  private applySettings(settings: Settings): void {
+    this.settings = settings;
+    this.sounds.volume = settings.volume;
+    this.map.setMinimap(settings.minimap);
+    const ratio = settings.quality === 'high' ? Math.min(Math.max(devicePixelRatio, 1.35), 2.5) :
+      Math.min(devicePixelRatio, settings.quality === 'low' ? 1 : this.input.coarse ? 1.5 : 2);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.renderer.shadowMap.enabled = settings.quality !== 'low';
+    this.resize();
+  }
+
+  private award(id: BadgeId): void {
+    if (!this.progress.earn(id)) return;
+    const badge = BADGES[id];
+    this.hud.toast(`Rozet kazandın: ${badge.title} · +${badge.stars} yıldız!`);
+    this.sounds.play('reward');
   }
 
   /** Önizleme noktası: evden/ağaçlardan uzak açık çimen (kamera hiçbir şeyin içinden geçmesin). */
@@ -256,8 +375,10 @@ export class Game {
     requestAnimationFrame(t => this.frame(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    this.clock += dt;
-    this.update(dt, now);
+    if (!this.progressUi.isOpen) {
+      this.clock += dt;
+      this.update(dt, now);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -329,7 +450,10 @@ export class Game {
     this.minute += dt * 1.5;
     if (this.minute >= 1440) { this.minute -= 1440; this.day++; }
     this.hunger = Math.max(0, this.hunger - dt * 0.035);
-    if (this.board.sync(this.day) && this.day > 0) this.hud.toast('Yeni gün! Anne ve Baba yeni görevler hazırladı.');
+    if (this.board.sync(this.day) && this.day > 0) {
+      this.flags.clear();
+      this.hud.toast('Yeni gün! Anne ve Baba yeni görevler hazırladı.');
+    }
 
     this.updateBall(dt);
     this.updateRace(dt);
@@ -338,6 +462,7 @@ export class Game {
     this.atmosphere.update(this.minute, new THREE.Vector3(this.px, this.py, this.pz), this.loc.indoors);
     this.map.draw({ x: this.mapX(), z: this.mapZ(), dirX: Math.sin(this.facing), dirZ: Math.cos(this.facing), indoors: this.loc.indoors, place: LOC_NAMES[this.loc.id] }, this.clock);
     this.refreshHud(false);
+    if (this.clock - this.lastSave >= 8) this.save();
   }
 
   private mapX(): number { return this.loc.indoors ? BUILDINGS.find(b => b.id === this.loc.id)!.doorX : this.px; }
@@ -541,7 +666,11 @@ export class Game {
     npc.talking = true;
     const node = buildDialogue(npc.def, {
       day: this.day, playerName: this.appearance.name, quests: this.board, riding: this.riding,
-      flag: k => this.flags.has(this.flagKey(k)), setFlag: k => this.flags.add(this.flagKey(k)),
+      flag: k => this.flags.has(this.flagKey(k)),
+      setFlag: k => {
+        this.flags.add(this.flagKey(k));
+        if (k === 'quiz') this.award('quiz');
+      },
       grant: g => {
         if (g.money) this.money += g.money;
         if (g.study) this.study += g.study;
@@ -556,9 +685,12 @@ export class Game {
   }
 
   private event(ev: QuestEvent): void {
-    for (const q of this.board.onEvent(ev)) {
-      this.hud.toast(`Görev tamamlandı: ${q.title}! Ödül için ${q.giver} ile konuş.`);
+    const completed = this.board.onEvent(ev);
+    for (const q of completed) {
+      this.progress.stars++;
+      this.hud.toast(`Görev tamamlandı: ${q.title}! 1 yıldız kazandın. Para ödülü için ${q.giver} ile konuş.`);
     }
+    if (completed.length) this.award('quest');
   }
 
   private runAction(a: ActionId, product?: string): void {
@@ -578,6 +710,7 @@ export class Game {
         if (this.energy < 8) { this.hud.toast('Spor için enerjin yok. Biraz dinlen.'); break; }
         this.energy -= 8; this.happiness = Math.min(100, this.happiness + 12); this.event({ t: 'sport' }); this.hud.toast('Spor yaptın. Mutluluk arttı.'); break;
     }
+    if (a !== 'exit') this.save();
   }
 
   private buy(name: string): void {
@@ -612,7 +745,7 @@ export class Game {
   private sit(idx: number): void {
     if (this.riding) { this.hud.toast('Önce bisikletten in.'); return; }
     const b = BENCHES[idx];
-    this.seat = { idx, since: performance.now() };
+    this.seat = { idx, since: this.clock };
     this.px = b.x; this.pz = b.z - 0.02; this.py = 0; this.vx = this.vz = 0; this.vy = 0;
     this.facing = Math.PI;
     this.hud.toast('Banka oturdun. Enerjin azar azar dolacak.');
@@ -630,13 +763,14 @@ export class Game {
 
   private stand(): void {
     if (!this.seat) return;
-    const b = BENCHES[this.seat.idx], secs = (performance.now() - this.seat.since) / 1000;
+    const b = BENCHES[this.seat.idx], secs = this.clock - this.seat.since;
     // Banktan kalkış: önüne (−z), olmazsa arkasına
     for (const dz of [-1.25, 1.25, -1.6]) {
       if (!this.loc.world.collidesAt(b.x, b.z + dz, 0, 0.42)) { this.px = b.x; this.pz = b.z + dz; break; }
     }
     this.seat = null; this.py = 0;
     this.event({ t: 'bench', seconds: secs });
+    this.save();
     if (secs >= 6) this.hud.toast(`${Math.round(secs)} sn dinlendin, enerjin arttı.`);
   }
 
@@ -697,7 +831,10 @@ export class Game {
       if (sc > 0) {
         this.made++; this.money += 3; this.happiness = Math.min(100, this.happiness + 4);
         this.hud.banner('SAYI! 🏀<small>+₺3</small>', 1100);
+        this.sounds.play('basket');
         this.event({ t: 'basket' });
+        this.award('basket');
+        this.save();
       }
     }
     this.ballMesh.position.set(s.x, s.y, s.z);
@@ -772,6 +909,8 @@ export class Game {
         this.event({ t: 'race', place: fp });
         this.hud.banner(`${fp}. oldun! 🏆<small>+₺${prize} · ${this.playerRace.finishTime.toFixed(1)} sn</small>`, 3500);
         this.raceState = 'finished'; this.raceClean = 6;
+        this.award('race');
+        this.save();
       }
       return;
     }
@@ -803,6 +942,10 @@ export class Game {
   /* ------------------------------ Mekan geçişleri ------------------------------ */
 
   private enter(id: InteriorId): void {
+    if (id === 'club' && this.progress.stars < REWARDS.club) {
+      this.hud.toast(`Kulüp evi ${REWARDS.club} yıldızla açılır. Günlük görevlerden yıldız kazanabilirsin.`);
+      return;
+    }
     if (this.riding) { this.hud.toast('Önce bisikletten in.'); return; }
     this.transition(() => {
       const r = ROOMS[id], e = roomEntry(r);
@@ -812,6 +955,11 @@ export class Game {
       this.atmosphere.setRoom(r.cx, r.cz, r.w, r.d, true);
       this.snapCamera();
       this.hud.toast(r.welcome);
+      if (EXPLORATION_PLACES.some(place => place === id)) {
+        this.progress.visited.add(id);
+        if (this.progress.visited.size === EXPLORATION_PLACES.length) this.award('explorer');
+      }
+      this.save();
     });
   }
 
@@ -827,6 +975,7 @@ export class Game {
       this.atmosphere.setRoom(0, 0, 0, 0, false);
       this.snapCamera();
       this.hud.toast('Kapıdan dışarı çıktın.');
+      this.save();
     });
   }
 
@@ -852,6 +1001,7 @@ export class Game {
     const h = Math.floor(this.minute / 60), m = Math.floor(this.minute % 60);
     this.hud.setClock(`${DAYS[this.day % 7]} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     this.hud.setDay(this.day + 1);
+    this.progressUi.updateStars(this.progress.stars);
     this.hud.setStats(this.money, this.energy, this.hunger, this.happiness, this.study);
     let total = 0; this.cart.forEach(v => (total += v));
     this.hud.setCart(this.cart.size, total);

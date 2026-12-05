@@ -3,7 +3,7 @@
  * çarpışma/erişilebilirlik testleri aynı veriyi kullanır.
  */
 
-export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports';
+export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club';
 export type InteriorId = Exclude<LocationId, 'town'>;
 
 export const TOWN_BOUND = 105;
@@ -57,7 +57,8 @@ export const BUILDINGS: BuildingDef[] = [
   building('school', 'OKUL', 'Okul kapısı', -18, -19, 17, 12, 7, 'brick', 0xe8d6b5, 0x3e6f9e, 0x244e78, 1),
   building('market', 'MARKET', 'Market kapısı', 17, -13, 12, 10, 5, 'plaster', 0xe6c49b, 0x9a5547, 0x356b49, 1),
   building('home', 'AİLE EVİ', 'Ev kapısı', -18, 20, 12, 11, 5, 'plaster', 0xe8d8c0, 0x9d5144, 0x7b4b35, -1),
-  building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 20, 23, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1)
+  building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 20, 23, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1),
+  building('club', 'KULÜP EVİ', 'Kulüp evi kapısı', 36, 19, 10, 8, 4, 'plaster', 0xe7cfa1, 0x536f53, 0x3d614f, -1)
 ];
 
 /** Yol/kaldırım şeritleri (yarı genişlikler); ağaç yerleşimi için. */
@@ -322,7 +323,18 @@ export const ROOMS: Record<InteriorId, RoomDef> = {
   market: marketRoom(),
   home: homeRoom(),
   school: schoolRoom(),
-  sports: sportsRoom()
+  sports: sportsRoom(),
+  club: {
+    id: 'club', cx: 230, cz: 0, w: 12, d: 10, floor: 'wood', wallColor: 0xe8dabd,
+    furniture: [
+      { x: -4, z: -2.5, w: 2.8, d: 1, h: 1.6, color: 0x6d4c38, tex: 'wood' },
+      { x: 4, z: -2.5, w: 2.8, d: 1.4, h: 0.8, color: 0x556f58 },
+      { x: 0, z: -3, w: 1.8, d: 1.2, h: 0.8, color: 0x826047, tex: 'wood' },
+      { x: 0, z: -3, w: 0.6, d: 0.6, h: 0.7, y0: 0.8, color: 0xe7ba56, collide: false }
+    ],
+    interactions: [{ name: 'Çıkış', action: 'exit', x: 0, z: 4.4, reach: 2.2 }],
+    welcome: 'Kulüp evine hoş geldin! Üç yıldız toplayarak bu alanı açtın.'
+  }
 };
 
 /** Odadan çıkış kapısının (duvardaki boşluk) dünya koordinatları. */

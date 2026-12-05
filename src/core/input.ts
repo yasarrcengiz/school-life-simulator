@@ -18,7 +18,8 @@ export class Input {
 
   constructor(private canvas: HTMLElement) {
     addEventListener('keydown', e => {
-      if (!this.enabled || (e.target instanceof HTMLInputElement)) return;
+      if (!this.enabled || (e.target instanceof HTMLElement && e.target.closest('dialog, input, select'))) return;
+      if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);

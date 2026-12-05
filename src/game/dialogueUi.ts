@@ -11,7 +11,7 @@ export class DialogueUi {
   private shown = 0;
   private onClose: (() => void) | null = null;
 
-  constructor() {
+  constructor(private afterChoice: () => void = () => {}) {
     // Metne dokunma: yazıyı tamamla / (seçeneksizse) kapat
     this.root.addEventListener('pointerdown', e => {
       if ((e.target as HTMLElement).closest('button')) return;
@@ -73,6 +73,7 @@ export class DialogueUi {
     const c = list[i]; if (!c) return;
     const next = c.go();
     if (next) this.show(next); else this.close();
+    this.afterChoice();
   }
 
   close(): void {

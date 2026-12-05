@@ -3,7 +3,7 @@
  * çarpışma/erişilebilirlik testleri aynı veriyi kullanır.
  */
 
-export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club';
+export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club' | 'library';
 export type InteriorId = Exclude<LocationId, 'town'>;
 
 export const TOWN_BOUND = 105;
@@ -172,7 +172,7 @@ export interface FurnitureDef {
 }
 
 export type ActionId =
-  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport';
+  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport' | 'library' | 'read';
 
 export interface InteractDef {
   name: string;
@@ -271,6 +271,8 @@ function homeRoom(): RoomDef {
   };
 }
 
+export const SCHOOL_LIBRARY_DOOR = { x: -10.35, z: 0 };
+
 function schoolRoom(): RoomDef {
   const f: FurnitureDef[] = [];
   for (const rz of [-3.5, 0.5, 4.5]) {
@@ -283,13 +285,16 @@ function schoolRoom(): RoomDef {
   f.push({ x: 0, z: -8.07, y0: 0.85, w: 8.8, h: 0.12, d: 0.25, color: 0x98633d, collide: false });
   f.push({ x: -8, z: -6.6, w: 3, h: 0.9, d: 1.3, color: 0x765039, tex: 'wood' });
   f.push({ x: 9.6, z: -3, w: 0.6, h: 2.4, d: 5, color: 0x765039, tex: 'wood' });
+  f.push({ x: -10.75, z: 0, y0: 0, w: 0.12, h: 2.65, d: 1.7, color: 0x416d84, collide: false });
+  f.push({ x: -10.66, z: 0, y0: 1.62, w: 0.05, h: 0.53, d: 0.9, color: 0x9fd4db, collide: false, glow: true });
   const it: InteractDef[] = [
-    { name: 'Sınıf panosu', action: 'board', x: 0, z: -8, reach: 3.0 },
+    { name: 'Akıllı tahta', action: 'board', x: 0, z: -8, reach: 3.0 },
+    { name: 'Kütüphane kapısı', action: 'library', ...SCHOOL_LIBRARY_DOOR, reach: 2.2 },
     { name: 'Çıkış', action: 'exit', x: 0, z: 7.9, reach: 2.2 }
   ];
   return {
     id: 'school', cx: 160, cz: 0, w: 22, d: 17, floor: 'tile', wallColor: 0xd9e0e5, furniture: f, interactions: it,
-    welcome: 'Okula girdin. Sınıf sıralarını ve ders panosunu keşfet.'
+    welcome: 'Ayşe Öğretmen ile derse katıl, akıllı tahtayı kullan veya kütüphaneye git.'
   };
 }
 
@@ -319,10 +324,34 @@ function sportsRoom(): RoomDef {
   };
 }
 
+function libraryRoom(): RoomDef {
+  const furniture: FurnitureDef[] = [];
+  for (const x of [-4.7, 4.7]) {
+    furniture.push({ x, z: -1.7, w: 0.9, d: 4.8, h: 2.1, color: 0x76513d, tex: 'wood' });
+    for (let book = 0; book < 8; book++) {
+      furniture.push({
+        x: x - Math.sign(x) * 0.36, z: -3.6 + book * 0.5, y0: 1.3, w: 0.31, d: 0.22, h: 0.48,
+        color: [0xc87457, 0x4e85aa, 0xdabb62, 0x6a9a79][book % 4], collide: false
+      });
+    }
+  }
+  furniture.push({ x: 0, z: -1.5, w: 3.6, d: 1.8, h: 0.78, color: 0x9c734e, tex: 'wood' });
+  furniture.push({ x: 0, z: -1.4, y0: 0.78, w: 0.72, d: 0.48, h: 0.06, color: 0xffedbe, collide: false });
+  return {
+    id: 'library', cx: 260, cz: 0, w: 12, d: 10, floor: 'wood', wallColor: 0xbacfd1, furniture,
+    interactions: [
+      { name: 'Okuma masası', action: 'read', x: 0, z: -1.5, reach: 1.8, rect: { x: 0, z: -1.5, w: 3.6, d: 1.8 } },
+      { name: 'Sınıfa dön', action: 'exit', x: 0, z: 4.4, reach: 2.2 }
+    ],
+    welcome: 'Kütüphaneye hoş geldin. Kısa öyküler için okuma masasına yaklaş.'
+  };
+}
+
 export const ROOMS: Record<InteriorId, RoomDef> = {
   market: marketRoom(),
   home: homeRoom(),
   school: schoolRoom(),
+  library: libraryRoom(),
   sports: sportsRoom(),
   club: {
     id: 'club', cx: 230, cz: 0, w: 12, d: 10, floor: 'wood', wallColor: 0xe8dabd,

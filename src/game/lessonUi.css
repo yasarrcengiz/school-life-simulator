@@ -1,0 +1,75 @@
+#lessonDialog {
+  width: min(94vw, 640px);
+  max-height: 90dvh;
+  padding: clamp(15px, 3vw, 24px);
+  overflow: auto;
+  color: #eef6ff;
+  background: #11243a;
+  border: 1px solid #516a83;
+  border-radius: 18px;
+  box-shadow: 0 20px 60px #0009;
+}
+#lessonDialog::backdrop { background: #081525bd; }
+#lessonDialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+#lessonDialog h2 { margin: 0; font-size: clamp(20px, 4vw, 28px); }
+#lessonDialog h3 { margin: 12px 0; }
+#lessonDialog button {
+  min-height: 42px;
+  border: 1px solid #57728b;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #1e3a55;
+  color: #fff;
+  font: 800 14px Nunito, system-ui, sans-serif;
+  cursor: pointer;
+}
+#lessonDialog button:focus-visible { outline: 2px solid #ffd373; outline-offset: 2px; }
+#lessonDialog button:not(:disabled):hover { border-color: #ffd373; }
+#lessonDialog button:disabled { cursor: default; }
+.lesson-grid, .lesson-choices, .lesson-cards { display: grid; gap: 8px; }
+.lesson-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+#lessonDialog .lesson-entry { display: flex; gap: 10px; align-items: center; padding: 11px; text-align: left; }
+.lesson-entry strong, .lesson-entry div span, .lesson-entry small { display: block; }
+.lesson-entry div span { font-weight: 600; font-size: 13px; color: #d3e4f3; }
+.lesson-entry small { color: #ffda82; }
+.lesson-icon { font-size: 24px; }
+.lesson-step { margin: 0 0 4px; font-weight: 800; color: #bdd5ec; }
+#lessonDialog progress { width: 100%; height: 8px; accent-color: #ffcc64; display: block; }
+.lesson-prompt { font-size: 19px; }
+.lesson-choices button { text-align: left; }
+#lessonDialog .lesson-correct, #lessonDialog .lesson-matched { background: #1d5548; border-color: #7ce1b2; }
+#lessonDialog .lesson-chosen { background: #6b4933; border-color: #e9aa6a; }
+#lessonDialog .lesson-primary { background: #ffcf6c; color: #273147; border-color: #ffcf6c; margin: 8px 0 0 8px; }
+#lessonDialog .lesson-back { margin: 8px 0 0 8px; }
+.lesson-feedback { margin: 12px 0 4px; padding: 9px 12px; border-left: 3px solid #92d9bb; background: #19374c; }
+.lesson-book { background: #f9eed4; color: #29364b; border-radius: 10px; padding: 11px 14px; margin-top: 12px; }
+#lessonDialog .lesson-book h3 { margin: 0 0 4px; }
+.lesson-book p, .lesson-review p { margin: 0; line-height: 1.45; }
+.lesson-review { padding-left: 24px; }
+.lesson-review li { margin-bottom: 10px; }
+.lesson-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; }
+#lessonDialog .lesson-cards button { font-size: clamp(18px, 5vw, 24px); min-height: 54px; }
+.lesson-experiment {
+  position: relative;
+  isolation: isolate;
+  height: clamp(66px, 18vh, 112px);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1d3d57;
+  margin-top: 12px;
+}
+.lesson-object, .lesson-observation { position: absolute; display: block; transition: transform .55s ease, opacity .4s ease; }
+[data-experiment="float"] .lesson-observation { inset: 52% 0 0; background: #448ca9; border-top: 2px solid #9ce2ff; }
+[data-experiment="float"] .lesson-object { z-index: 1; top: 8%; left: calc(50% - 18px); width: 36px; height: 24px; border-radius: 7px; background: #dba66d; }
+[data-experiment="float"][data-tested] .lesson-object { top: calc(52% - 15px); }
+[data-experiment="shadow"] .lesson-object { top: 35%; left: 51%; width: 25px; height: 25px; border-radius: 6px; background: #ffc76b; box-shadow: -85px 2px 0 -4px #fff3a9; }
+[data-experiment="shadow"][data-tested] .lesson-object { transform: translateX(-24px); }
+[data-experiment="shadow"] .lesson-observation { right: 12%; top: 32%; width: 22px; height: 30px; background: #091523; border: 1px solid #b5d2ed; border-radius: 6px; }
+[data-experiment="shadow"][data-tested] .lesson-observation { transform: scale(1.55); }
+[data-experiment="ice"] .lesson-object { top: 24%; left: calc(50% - 16px); width: 32px; height: 32px; background: #c9efff; border-radius: 8px; }
+[data-experiment="ice"] .lesson-observation { top: 64%; left: calc(50% - 32px); width: 64px; height: 10px; background: #79caef; border-radius: 50%; opacity: 0; }
+[data-experiment="ice"][data-tested] .lesson-object { transform: scale(.18); opacity: 0; }
+[data-experiment="ice"][data-tested] .lesson-observation { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .lesson-object, .lesson-observation { transition: none; }
+}

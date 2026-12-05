@@ -12,6 +12,7 @@ export interface DialogueCtx {
   /** Günlük bir kerelik eylemler için bayrak. */
   flag(key: string): boolean;
   setFlag(key: string): void;
+  openLessons(): void;
   grant(g: { money?: number; study?: number; happy?: number; hunger?: number }): void;
   /** Yarışı başlatır; başlatılamazsa nedenini döndürür. */
   startRace(): string | null;
@@ -132,7 +133,13 @@ export function buildDialogue(def: NpcDef, ctx: DialogueCtx): DNode {
     };
     return {
       speaker: def.name, text: pickLine(def.lines, ctx.day, 0),
-      choices: [{ label: 'Günün sorusunu sor', go: quiz }, { label: 'Sohbet et', go: () => chat(1) }, { label: 'Ders hakkında ipucu', go: tipNode }, bye]
+      choices: [
+        { label: 'Derse katıl', go: () => { queueMicrotask(ctx.openLessons); return null; } },
+        { label: 'Günün sorusunu sor', go: quiz },
+        { label: 'Sohbet et', go: () => chat(1) },
+        { label: 'Ders hakkında ipucu', go: tipNode },
+        bye
+      ]
     };
   }
 

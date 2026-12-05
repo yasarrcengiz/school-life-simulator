@@ -3,7 +3,7 @@ import type { BadgeId } from '../core/progress';
 import type { Giver, Quest } from '../core/quests';
 import { DEFAULT_APPEARANCE } from '../entities/character';
 import type { Appearance } from '../entities/character';
-import { BUILDINGS, SPAWN_TOWN, TOWN_BOUND } from '../world/layout';
+import { ROOMS, SPAWN_TOWN, TOWN_BOUND } from '../world/layout';
 import type { LocationId } from '../world/layout';
 
 export interface Settings {
@@ -78,7 +78,7 @@ export function loadSave(): SaveData | null {
     return { state: choice(q.state, ['offered', 'active', 'done', 'claimed'], 'offered'), progress: Math.floor(number(q.progress, 0)) };
   };
   const bike = object(s.bike);
-  const locs: LocationId[] = ['town', ...BUILDINGS.map(b => b.id)];
+  const locs: LocationId[] = ['town', ...Object.keys(ROOMS) as (keyof typeof ROOMS)[]];
   const shots = Math.floor(number(s.shots, 0));
   return {
     version: 1, appearance: normalizeAppearance(s.appearance, stars), day, stars,

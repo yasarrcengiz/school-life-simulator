@@ -4,6 +4,8 @@ import type { Box } from '../core/collision';
 import { Input } from '../core/input';
 import { BallSim, BALL_R, shoot as shootBall } from '../core/ball';
 import { QuestBoard } from '../core/quests';
+import { activityReward, BOARD_ACTIVITIES, SCHOOL_LESSONS } from '../core/lessons';
+import type { ActivityId } from '../core/lessons';
 import { BADGES, EXPLORATION_PLACES, Progress, REWARDS } from '../core/progress';
 import type { BadgeId } from '../core/progress';
 import type { Giver, QuestEvent } from '../core/quests';
@@ -18,7 +20,7 @@ import { Npc, NPC_RADIUS } from '../entities/npc';
 import { Traffic } from '../entities/traffic';
 import { buildRoomCollision, buildTownCollision } from '../world/colliders';
 import {
-  ActionId, BALL_SPAWN, BENCHES, BUILDINGS, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SPAWN_TOWN, TOWN_BOUND, roomEntry
+  ActionId, BALL_SPAWN, BENCHES, BUILDINGS, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SCHOOL_LIBRARY_DOOR, SPAWN_TOWN, TOWN_BOUND, roomEntry
 } from '../world/layout';
 import { Hud } from './hud';
 import { DialogueUi } from './dialogueUi';
@@ -28,6 +30,7 @@ import { loadSettings, storeSave, storeSettings } from './persistence';
 import type { SaveData, Settings } from './persistence';
 import { ProgressUi } from './progressUi';
 import { Sounds } from './sounds';
+import { LessonUi } from './lessonUi';
 
 interface Interaction {
   name: string;
@@ -50,7 +53,7 @@ type RaceState = 'idle' | 'countdown' | 'racing' | 'finished';
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const LOC_NAMES: Record<LocationId, string> = {
-  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu', club: 'Kulüp evi'
+  town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul', sports: 'Spor salonu', club: 'Kulüp evi', library: 'Kütüphane'
 };
 const BENCH_TOP = 0.54;
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -77,6 +80,7 @@ export class Game {
   });
   private lastSave = 0;
   private map = new MapUi();
+  private lessons = new LessonUi();
   private town: TownScene;
   private traffic = new Traffic();
   private appearance: Appearance = { ...DEFAULT_APPEARANCE };
@@ -375,7 +379,7 @@ export class Game {
     requestAnimationFrame(t => this.frame(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    if (!this.progressUi.isOpen) {
+    if (!this.progressUi.isOpen && !this.lessons.isOpen) {
       this.clock += dt;
       this.update(dt, now);
     }
@@ -420,6 +424,7 @@ export class Game {
       if (talking) this.dialogue.advance();
       else if (!busy && !this.map.isOpen) this.interact();
     }
+    if (this.lessons.isOpen) return;
     if (talking) this.dialogue.update(dt);
 
     // Oturma: hareket girdisi kalkmayı sağlar
@@ -460,13 +465,17 @@ export class Game {
     this.updateInteraction();
     this.updateCamera(dt);
     this.atmosphere.update(this.minute, new THREE.Vector3(this.px, this.py, this.pz), this.loc.indoors);
-    this.map.draw({ x: this.mapX(), z: this.mapZ(), dirX: Math.sin(this.facing), dirZ: Math.cos(this.facing), indoors: this.loc.indoors, place: LOC_NAMES[this.loc.id] }, this.clock);
+    this.map.draw({ ...this.mapCoordinates(), dirX: Math.sin(this.facing), dirZ: Math.cos(this.facing), indoors: this.loc.indoors, place: LOC_NAMES[this.loc.id] }, this.clock);
     this.refreshHud(false);
     if (this.clock - this.lastSave >= 8) this.save();
   }
 
-  private mapX(): number { return this.loc.indoors ? BUILDINGS.find(b => b.id === this.loc.id)!.doorX : this.px; }
-  private mapZ(): number { if (!this.loc.indoors) return this.pz; const b = BUILDINGS.find(x => x.id === this.loc.id)!; return b.z + b.door * (b.d / 2 + 1.2); }
+  private mapCoordinates(): { x: number; z: number } {
+    if (!this.loc.indoors) return { x: this.px, z: this.pz };
+    const buildingId = this.loc.id === 'library' ? 'school' : this.loc.id;
+    const building = BUILDINGS.find(item => item.id === buildingId)!;
+    return { x: building.doorX, z: building.doorZ };
+  }
 
   /* ------------------------------ Oyuncu ------------------------------ */
 
@@ -677,6 +686,7 @@ export class Game {
         if (g.happy) this.happiness = Math.min(100, this.happiness + g.happy);
         if (g.hunger) this.hunger = Math.min(100, this.hunger + g.hunger);
       },
+      openLessons: () => this.openLessons('Ayşe Öğretmen’in dersleri', SCHOOL_LESSONS),
       startRace: () => this.requestRace(),
       toast: m => this.hud.toast(m)
     });
@@ -705,12 +715,42 @@ export class Game {
       case 'play':
         if (this.energy < 8) { this.hud.toast('Oyun oynayacak enerjin kalmadı. Biraz uyu.'); break; }
         this.energy -= 8; this.happiness = Math.min(100, this.happiness + 18); this.hud.toast('Konsolun başında oyun oynadın. Mutluluk arttı!'); break;
-      case 'board': this.study++; this.hud.toast('Ders panosunu inceledin. Öğrenme puanı +1.'); break;
+      case 'board': this.openLessons('Akıllı tahta', BOARD_ACTIVITIES); return;
+      case 'library': this.enter('library'); return;
+      case 'read': this.openLessons('Okuma masası', ['library']); return;
       case 'sport':
         if (this.energy < 8) { this.hud.toast('Spor için enerjin yok. Biraz dinlen.'); break; }
         this.energy -= 8; this.happiness = Math.min(100, this.happiness + 12); this.event({ t: 'sport' }); this.hud.toast('Spor yaptın. Mutluluk arttı.'); break;
     }
     if (a !== 'exit') this.save();
+  }
+
+  private openLessons(title: string, activities: readonly ActivityId[]): void {
+    if (this.lessons.isOpen || this.progressUi.isOpen || performance.now() < this.transitionUntil) return;
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.map.close();
+    this.vx = this.vz = 0;
+    void this.sounds.enable();
+    this.lessons.show({
+      title, activities, day: this.day,
+      rewarded: id => this.flags.has(this.flagKey('lesson:' + id)),
+      complete: id => this.finishLesson(id)
+    });
+  }
+
+  private finishLesson(id: ActivityId): string {
+    const key = this.flagKey('lesson:' + id);
+    const reward = activityReward(id, this.flags.has(key));
+    if (!reward) return 'Çok iyi! Bugünün ödülünü daha önce kazandın.';
+    this.flags.add(key);
+    this.study += reward.study;
+    this.money += reward.money;
+    if (id !== 'memory' && id !== 'puzzle') this.event({ t: 'study' });
+    this.sounds.play('reward');
+    this.refreshHud(false);
+    const saved = this.save();
+    return `Başardın! +${reward.study} ders puanı ve ₺${reward.money}.` +
+      (saved ? '' : ' Oyun kaydedilemedi, tarayıcı depolamasını kontrol et.');
   }
 
   private buy(name: string): void {
@@ -941,17 +981,17 @@ export class Game {
 
   /* ------------------------------ Mekan geçişleri ------------------------------ */
 
-  private enter(id: InteriorId): void {
+  private enter(id: InteriorId, destination?: { x: number; z: number; yaw: number }): void {
     if (id === 'club' && this.progress.stars < REWARDS.club) {
       this.hud.toast(`Kulüp evi ${REWARDS.club} yıldızla açılır. Günlük görevlerden yıldız kazanabilirsin.`);
       return;
     }
     if (this.riding) { this.hud.toast('Önce bisikletten in.'); return; }
     this.transition(() => {
-      const r = ROOMS[id], e = roomEntry(r);
+      const r = ROOMS[id], e = destination ?? roomEntry(r);
       this.switchTo(this.locations[id]);
       this.px = e.x; this.pz = e.z; this.py = 0; this.vx = this.vz = this.vy = 0;
-      this.yaw = 0; this.facing = Math.PI;
+      this.yaw = destination?.yaw ?? 0; this.facing = wrapA(this.yaw + Math.PI);
       this.atmosphere.setRoom(r.cx, r.cz, r.w, r.d, true);
       this.snapCamera();
       this.hud.toast(r.welcome);
@@ -966,6 +1006,10 @@ export class Game {
   private leave(): void {
     if (!this.loc.indoors || performance.now() < this.transitionUntil) return;
     const id = this.loc.id as InteriorId;
+    if (id === 'library') {
+      this.enter('school', { x: ROOMS.school.cx + SCHOOL_LIBRARY_DOOR.x + 1.4, z: ROOMS.school.cz + SCHOOL_LIBRARY_DOOR.z, yaw: -Math.PI / 2 });
+      return;
+    }
     const b = BUILDINGS.find(x => x.id === id)!;
     this.transition(() => {
       if (id === 'sports') { this.ballHeld = false; this.ballSim.reset(BALL_SPAWN.x, BALL_SPAWN.z); }

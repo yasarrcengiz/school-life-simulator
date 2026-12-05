@@ -30,6 +30,13 @@ Render: Static Site, `render.yaml` otomatik okunur (build `npm ci && npm run bui
 - Mini haritaya tıklayarak şehir haritasını açabilirsin. Ayarlarda efekt sesi, grafik kalitesi ve mini harita görünürlüğü bulunur.
 - Devam ederken oyunun ilerlemesi ve konumun geri gelir. Yarım kalan yarışlar ve anlık fizik hareketleri sıfırlanır.
 
+## Dersler ve mini oyunlar
+
+- Ayşe Öğretmen ile konuşup **Derse katıl** seçeneğini kullan veya sınıfın önündeki **akıllı tahtaya** yaklaş. Matematik, Türkçe, İngilizce, gözlemli fen deneyleri, mini sınav ve bilgi yarışması bulunur.
+- Akıllı tahtadan **Hafıza kartları** ve **Örüntü bulmacası** oynanır. Eşleşmeler, cevap açıklamaları ve sonuçlar etkinlik ekranında görünür.
+- Sınıfın sol kapısından okul kütüphanesine geç. Okuma masasında üç kısa metin ve okuduğunu anlama soruları var.
+- Başarılı bir etkinlik ilk tamamlandığında günlük ders puanı ve para ödülü verir. Aynı gün pratik yapmaya devam edebilirsin. Ödüller otomatik oyuna kaydedilir.
+
 ## Kontroller
 - Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera, M harita. Fare: tıkla = kamera döndür.
 - Mobil: sol altta yön tuşu (çapraz dahil), boş yerde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ, ETKİLEŞ, 📷, 🗺️.
@@ -41,7 +48,7 @@ src/world/   layout (şehir, iç mekan, pist, trafik, NPC verisi) · colliders
 src/render/  materials (doku + birleştirilmiş geometri) · town · roadside · interiors · atmosphere
 src/entities/ character (görünüm seçenekleri, oturma pozu) · npc · bike · traffic
 src/game/    game (ana döngü) · dialogues/dialogueUi · mapUi · creator · hud
-tests/       Vitest: oyun sistemleri, dünya ve kayıt
+tests/       Vitest: oyun sistemleri, dünya, kayıt ve dersler
 legacy/      Eski prototipler (derlemeye dahil değil)
 ```
 

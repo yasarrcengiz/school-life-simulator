@@ -13,6 +13,7 @@ export interface DialogueCtx {
   flag(key: string): boolean;
   setFlag(key: string): void;
   openLessons(): void;
+  openAssignment(): void;
   friend?: {
     status(): string;
     taskLabel(): string;
@@ -159,6 +160,7 @@ export function buildDialogue(def: NpcDef, ctx: DialogueCtx): DNode {
       speaker: def.name, text: pickLine(def.lines, ctx.day, 0),
       choices: [
         { label: 'Derse katıl', go: () => { queueMicrotask(ctx.openLessons); return null; } },
+        { label: 'Öğretmenin günlük görevi', go: () => { queueMicrotask(ctx.openAssignment); return null; } },
         { label: 'Günün sorusunu sor', go: quiz },
         { label: 'Sohbet et', go: () => chat(1) },
         { label: 'Ders hakkında ipucu', go: tipNode },

@@ -25,6 +25,7 @@ export class Hud {
 
   setClock(s: string): void { this.text('clock', s); }
   setPlayer(name: string): void { this.text('playerLabel', name); }
+  setGrade(grade: number): void { this.text('schoolGrade', grade + '. Sınıf'); }
   setDay(d: number): void { this.text('dayNum', String(d)); }
   setStats(money: number, energy: number, hunger: number, happy: number, study: number): void {
     this.text('money', '₺' + money);
@@ -35,6 +36,7 @@ export class Hud {
   }
   setCart(n: number, total: number): void { this.text('cartInfo', n ? `🛒 Sepet: ${n} ürün · ₺${total}` : '🛒 Sepet boş'); }
   setBall(made: number, shots: number): void { this.text('ballInfo', `🏀 Sayı: ${made} / ${shots}`); }
+  setWeather(label: string): void { this.text('weatherInfo', label); }
   setLocation(name: string): void { this.text('location', '📍 ' + name); }
   setQuests(lines: QuestLine[]): void {
     const label: Record<string, string> = { offered: 'Teklif', active: 'Devam', done: 'Ödül hazır!', claimed: 'Alındı' };

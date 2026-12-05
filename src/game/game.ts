@@ -4,7 +4,8 @@ import type { Box } from '../core/collision';
 import { Input } from '../core/input';
 import { BallSim, BALL_R, shoot as shootBall } from '../core/ball';
 import { QuestBoard } from '../core/quests';
-import { activityReward, BOARD_ACTIVITIES, SCHOOL_LESSONS } from '../core/lessons';
+import { SEASONS, WEATHER_LABELS, gradeForStudy } from '../core/adventure';
+import { ACTIVITIES, activityReward, BOARD_ACTIVITIES, SCHOOL_LESSONS } from '../core/lessons';
 import type { ActivityId } from '../core/lessons';
 import { buySnack, CANTEEN_MENU, FRIENDS, FRIEND_LEVEL_MAX, RecessGame, STUDENTS, friendLabel, isBreak, schoolPeriod, studentSpot } from '../core/school';
 import type { FriendLevels, RecessMode, Routine, StudentId } from '../core/school';
@@ -16,6 +17,7 @@ import { Atmosphere } from '../render/atmosphere';
 import { buildRoom } from '../render/interiors';
 import { buildTown } from '../render/town';
 import type { TownScene } from '../render/town';
+import { DistrictScene, Precipitation } from '../render/districtScene';
 import { Appearance, Character, DEFAULT_APPEARANCE } from '../entities/character';
 import { Bike } from '../entities/bike';
 import { Npc, NPC_RADIUS } from '../entities/npc';
@@ -24,6 +26,7 @@ import { buildRoomCollision, buildTownCollision } from '../world/colliders';
 import {
   ActionId, BALL_SPAWN, BENCHES, BUILDINGS, CampusRoomId, HOOP, InteriorId, LocationId, NPCS, PRODUCTS, RACE, ROOMS, SPAWN_TOWN, TOWN_BOUND, campusDoor, roomEntry
 } from '../world/layout';
+import { BUS_STOPS, CLEANUP_SPOTS, DISTRICT_NAMES, GARDEN_PLOTS, TOWN_STATIONS, TREASURE_IDS, TREASURES } from '../world/district';
 import { Hud } from './hud';
 import { DialogueUi } from './dialogueUi';
 import { buildDialogue } from './dialogues';
@@ -34,11 +37,13 @@ import { ProgressUi } from './progressUi';
 import { Sounds } from './sounds';
 import { LessonUi } from './lessonUi';
 import { SchoolUi } from './schoolUi';
+import { Adventure } from './adventure';
 
 interface Interaction {
   name: string;
   x: number; z: number; reach: number;
   box?: Box;
+  enabled?: () => boolean;
   run: () => void;
 }
 
@@ -56,6 +61,7 @@ type RaceState = 'idle' | 'countdown' | 'racing' | 'finished';
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const LOC_NAMES: Record<LocationId, string> = {
+  ...DISTRICT_NAMES,
   town: 'Şehir', market: 'Market', home: 'Aile evi', school: 'Okul · Sınıf 5-A', sports: 'Spor salonu', club: 'Kulüp evi', library: 'Kütüphane',
   scienceRoom: 'Fen sınıfı', languageRoom: 'Dil sınıfı', canteen: 'Kantin', recess: 'Teneffüs salonu'
 };
@@ -86,6 +92,38 @@ export class Game {
   private map = new MapUi();
   private lessons = new LessonUi();
   private schoolUi = new SchoolUi();
+  private adventure = new Adventure({
+    day: () => this.day, minute: () => this.minute,
+    stats: () => ({ money: this.money, study: this.study, stars: this.progress.stars,
+      friends: STUDENTS.filter(id => (this.friendships[id] ?? 0) >= 3).length }),
+    grant: reward => {
+      this.money += reward.money ?? 0;
+      this.study += reward.study ?? 0;
+      this.happiness = Math.min(100, this.happiness + (reward.happiness ?? 0));
+      this.hunger = Math.min(100, this.hunger + (reward.hunger ?? 0));
+      this.progress.stars += reward.stars ?? 0;
+      this.refreshHud(false);
+    },
+    daily: key => this.daily('world:' + key),
+    mark: key => this.flags.add(this.flagKey('world:' + key)),
+    save: () => { this.save(); },
+    toast: message => this.hud.toast(message),
+    sound: note => this.sounds.play('reward', note),
+    lesson: (title, ids, passed) => this.openLessons(title, ids, passed),
+    wheel: () => { this.wheelUntil = this.clock + 9; this.hud.toast('Dönme dolap turu başladı. E ile turu bitirebilirsin.'); },
+    bus: index => this.takeBus(index),
+    kite: () => {
+      if (this.loc.indoors) this.hud.toast('Uçurtma için açık havaya çık.');
+      else { this.kiteUntil = this.clock + 12; this.hud.toast('Uçurtmanı uçuruyorsun!'); }
+    }
+  });
+  private districts = new DistrictScene();
+  private precipitation = new Precipitation();
+  private wheelUntil = 0;
+  private kiteUntil = 0;
+  private stepSoundAt = 0;
+  private lastPaint = -Infinity;
+  private atmosphereFocus = new THREE.Vector3();
   private schoolRoutine: Routine | null = null;
   private friendships: FriendLevels = {};
   private town: TownScene;
@@ -153,7 +191,8 @@ export class Game {
 
     // Şehir
     this.town = buildTown();
-    this.scene.add(this.town.group, this.traffic.group, this.bike.group, this.character.group);
+    this.scene.add(this.town.group, this.traffic.group, this.bike.group, this.character.group, this.precipitation.group);
+    this.town.group.add(this.districts.group);
     this.locations.town = {
       id: 'town', group: this.town.group, world: buildTownCollision(), interactions: [],
       bounds: [-TOWN_BOUND, TOWN_BOUND, -TOWN_BOUND, TOWN_BOUND], indoors: false
@@ -161,7 +200,7 @@ export class Game {
     // İç mekanlar
     for (const id of Object.keys(ROOMS) as InteriorId[]) {
       const r = ROOMS[id];
-      const group = buildRoom(r);
+      const group = id in DISTRICT_NAMES ? new THREE.Group() : buildRoom(r);
       group.visible = false;
       this.scene.add(group);
       this.locations[id] = {
@@ -176,10 +215,19 @@ export class Game {
         }))
       };
     }
-    // Şehir etkileşimleri: bina kapıları, bisiklet, bankar
+    this.locations.home.group.add(this.districts.homePet);
+    // Şehir etkileşimleri: bina kapıları, bisiklet, banklar
     for (const b of BUILDINGS) {
       this.locations.town.interactions.push({ name: b.doorName, x: b.doorX, z: b.doorZ, reach: 2.6, run: () => this.enter(b.id) });
     }
+    const station = (name: string, x: number, z: number, action: string, enabled?: () => boolean) =>
+      this.locations.town.interactions.push({ name, x, z, reach: 2.65, enabled, run: () => this.openDistrict(action) });
+    TOWN_STATIONS.forEach(item => station(item.name, item.x, item.z, item.key));
+    TREASURE_IDS.forEach(id => { const p = TREASURES[id]; station(p.name, p.x, p.z, 'treasure:' + id, () => !this.adventure.state.treasures.includes(id)); });
+    GARDEN_PLOTS.forEach((p, i) => station('Bahçe toprağı', p.x, p.z, 'garden:' + i));
+    CLEANUP_SPOTS.forEach((p, i) => station('Yerdeki çöpü al', p.x, p.z, 'clean:' + i, () => !this.daily('world:litter:' + i)));
+    BUS_STOPS.forEach((p, i) => station('Okul servisi durağı', p.x, p.z, 'bus:' + i));
+    this.syncDistricts();
     this.locations.town.interactions.push({ name: 'Bisiklet', x: this.bikeSpot.x, z: this.bikeSpot.z, reach: 2.4, run: () => this.mountBike() });
     BENCHES.forEach((b, i) => {
       if (i === 0) return; // 0. bankta Hasan Amca oturuyor
@@ -223,6 +271,7 @@ export class Game {
     document.getElementById('openCollection')!.addEventListener('click', () => this.openProgress('collection'));
     document.getElementById('openSettings')!.addEventListener('click', () => this.openProgress('settings'));
     document.getElementById('openSchool')!.addEventListener('click', () => this.openSchoolJournal());
+    document.getElementById('openWorld')!.addEventListener('click', () => this.openWorldJournal());
     document.getElementById('minimapButton')!.addEventListener('click', () => {
       if (this.mode === 'play' && !this.dialogue.isOpen) this.map.toggle();
     });
@@ -272,6 +321,7 @@ export class Game {
   private save(): boolean {
     if (this.mode !== 'play') return false;
     this.lastSave = this.clock;
+    this.syncDistricts();
     const { Anne, Baba } = this.board.quests;
     const today = this.board.day === this.day;
     return storeSave({
@@ -280,7 +330,7 @@ export class Game {
       facing: wrapA(this.facing), firstPerson: this.firstPerson,
       money: this.money, energy: this.energy, hunger: this.hunger, happiness: this.happiness, study: this.study,
       shots: this.shots, made: this.made, stars: this.progress.stars, badges: [...this.progress.badges],
-      visited: [...this.progress.visited], flags: [...this.flags], friendships: this.friendships, cart: [...this.cart.keys()],
+      visited: [...this.progress.visited], flags: [...this.flags], friendships: this.friendships, adventure: this.adventure.state, cart: [...this.cart.keys()],
       bike: { x: this.bike.group.position.x, z: this.bike.group.position.z, rotation: wrapA(this.bike.group.rotation.y), riding: this.riding },
       quests: {
         Anne: today ? { state: Anne.state, progress: Anne.progress } : { state: 'offered', progress: 0 },
@@ -299,6 +349,7 @@ export class Game {
     saved.visited.forEach(id => this.progress.visited.add(id));
     this.flags = new Set(saved.flags);
     this.friendships = saved.friendships ?? {};
+    this.adventure.restore(saved.adventure);
     for (const product of PRODUCTS) if (saved.cart.includes(product.name)) this.cart.set(product.name, product.price);
     this.board.sync(this.day);
     for (const giver of ['Anne', 'Baba'] as const) {
@@ -308,7 +359,7 @@ export class Game {
       quest.progress = state === 'done' || state === 'claimed' ? quest.target :
         state === 'active' ? Math.min(quest.target - 1, saved.quests[giver].progress) : 0;
     }
-    const id = saved.loc === 'club' && saved.stars < REWARDS.club ? 'town' : saved.loc;
+    const id = (saved.loc === 'club' && saved.stars < REWARDS.club) || !this.adventure.canEnter(saved.loc) ? 'town' : saved.loc;
     const loc = this.locations[id];
     const [minX, maxX, minZ, maxZ] = loc.bounds;
     const safe = id === saved.loc && saved.x >= minX && saved.x <= maxX && saved.z >= minZ &&
@@ -389,11 +440,15 @@ export class Game {
     requestAnimationFrame(t => this.frame(t));
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
-    if (!this.progressUi.isOpen && !this.lessons.isOpen && !this.schoolUi.isOpen) {
+    const menu = this.progressUi.isOpen || this.lessons.isOpen || this.schoolUi.isOpen || this.adventure.isOpen;
+    if (!menu) {
       this.clock += dt;
       this.update(dt, now);
+    } else this.adventure.updateTimer(dt);
+    if (!menu || now - this.lastPaint > 100) {
+      this.lastPaint = now;
+      this.renderer.render(this.scene, this.camera);
     }
-    this.renderer.render(this.scene, this.camera);
   }
 
   private update(dt: number, now: number): void {
@@ -408,7 +463,7 @@ export class Game {
 
     const busy = now < this.transitionUntil;
     const talking = this.dialogue.isOpen;
-    const uiBlock = busy || talking || this.map.isOpen;
+    const uiBlock = busy || talking || this.map.isOpen || this.wheelUntil > this.clock;
 
     // Bakış
     const look = this.input.consumeLook();
@@ -431,10 +486,11 @@ export class Game {
     if (this.input.jumpQueued) { this.input.jumpQueued = false; if (!uiBlock) this.jumpBuf = 0.12; }
     if (this.input.interactQueued) {
       this.input.interactQueued = false;
-      if (talking) this.dialogue.advance();
+      if (this.wheelUntil > this.clock) { this.wheelUntil = 0; this.snapCamera(); }
+      else if (talking) this.dialogue.advance();
       else if (!busy && !this.map.isOpen) this.interact();
     }
-    if (this.lessons.isOpen || this.schoolUi.isOpen) return;
+    if (this.lessons.isOpen || this.schoolUi.isOpen || this.adventure.isOpen) return;
     if (talking) this.dialogue.update(dt);
 
     // Oturma: hareket girdisi kalkmayı sağlar
@@ -467,6 +523,8 @@ export class Game {
     this.hunger = Math.max(0, this.hunger - dt * 0.035);
     if (this.board.sync(this.day) && this.day > 0) {
       this.flags.clear();
+      this.adventure.dayChanged();
+      this.syncDistricts();
       this.hud.toast('Yeni gün! Anne ve Baba yeni görevler hazırladı.');
     }
 
@@ -475,7 +533,14 @@ export class Game {
     this.updateRace(dt);
     this.updateInteraction();
     this.updateCamera(dt);
-    this.atmosphere.update(this.minute, new THREE.Vector3(this.px, this.py, this.pz), this.loc.indoors);
+    const { season, weather } = this.adventure.conditions;
+    const outdoors = !this.loc.indoors;
+    this.town.setSeason(season);
+    this.districts.update(dt, this.clock, !outdoors);
+    this.districts.setKite(outdoors && this.clock < this.kiteUntil, this.clock, this.px, this.pz);
+    this.precipitation.update(weather, outdoors, this.settings.quality === 'low', this.clock, this.px, this.pz);
+    if (outdoors) this.adventure.trackTown(this.px, this.pz, this.clock);
+    this.atmosphere.update(this.minute, this.atmosphereFocus.set(this.px, this.py, this.pz), !outdoors, weather);
     this.map.draw({ ...this.mapCoordinates(), dirX: Math.sin(this.facing), dirZ: Math.cos(this.facing), indoors: this.loc.indoors, place: LOC_NAMES[this.loc.id] }, this.clock);
     this.refreshHud(false);
     if (this.clock - this.lastSave >= 8) this.save();
@@ -526,6 +591,7 @@ export class Game {
     this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt);
     if (this.jumpBuf > 0 && this.coyote > 0 && !this.riding) {
       this.vy = 7.2; this.grounded = false; this.coyote = 0; this.jumpBuf = 0;
+      this.sounds.play('jump');
     }
     const floor = w.groundAt(this.px, this.pz, this.py, radius);
     this.vy -= 18 * dt;
@@ -544,6 +610,10 @@ export class Game {
     const g = this.character.group;
     g.position.set(this.px, this.py + (this.riding ? 0.35 : 0), this.pz);
     g.rotation.y = this.facing;
+    if (this.grounded && hs > 1.3 && !this.riding && this.clock > this.stepSoundAt) {
+      this.stepSoundAt = this.clock + (wantRun ? 0.25 : 0.43);
+      this.sounds.play('step');
+    }
     this.character.update(dt, { speed: hs, running: wantRun, grounded: this.grounded, vy: this.vy, riding: this.riding, holdingBall: this.ballHeld });
     if (this.riding) {
       this.bike.group.position.set(this.px, this.py, this.pz);
@@ -591,6 +661,12 @@ export class Game {
   }
 
   private updateCamera(dt: number): void {
+    if (this.wheelUntil > this.clock) {
+      this.districts.cabinPosition(this.camera.position);
+      this.camera.position.y += 0.65;
+      this.camera.lookAt(-40, 1.8, 25);
+      return;
+    }
     const cosP = Math.cos(this.pitch), sinP = Math.sin(this.pitch);
     const lx = -Math.sin(this.yaw) * cosP, lz = -Math.cos(this.yaw) * cosP;
     const lift = this.seat ? -0.3 : 0;
@@ -630,6 +706,7 @@ export class Game {
   private updateInteraction(): void {
     let best: Interaction | null = null, bd = Infinity;
     for (const it of this.loc.interactions) {
+      if (it.enabled && !it.enabled()) continue;
       const d = it.box ? distToBox(this.px, this.pz, it.box) : Math.hypot(this.px - it.x, this.pz - it.z);
       if (d <= it.reach && d < bd) { best = it; bd = d; }
     }
@@ -700,6 +777,7 @@ export class Game {
         if (g.hunger) this.hunger = Math.min(100, this.hunger + g.hunger);
       },
       openLessons: () => this.openLessons('Ayşe Öğretmen’in dersleri', SCHOOL_LESSONS),
+      openAssignment: () => this.openTeacherAssignment(),
       startRace: () => this.requestRace(),
       toast: m => this.hud.toast(m)
     });
@@ -719,6 +797,7 @@ export class Game {
   private runAction(a: ActionId, product?: string, destination?: CampusRoomId): void {
     switch (a) {
       case 'exit': this.leave(); break;
+      case 'district': if (product) this.openDistrict(product); return;
       case 'buy': this.buy(product!); break;
       case 'checkout': this.checkout(); break;
       case 'sleep': this.sleep(); break;
@@ -745,7 +824,7 @@ export class Game {
     if (a !== 'exit') this.save();
   }
 
-  private openLessons(title: string, activities: readonly ActivityId[]): void {
+  private openLessons(title: string, activities: readonly ActivityId[], passed?: () => string): void {
     if (this.lessons.isOpen || this.progressUi.isOpen || performance.now() < this.transitionUntil) return;
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.map.close();
@@ -754,7 +833,20 @@ export class Game {
     this.lessons.show({
       title, activities, day: this.day,
       rewarded: id => this.flags.has(this.flagKey('lesson:' + id)),
-      complete: id => this.finishLesson(id)
+      complete: id => [this.finishLesson(id), passed?.()].filter(Boolean).join(' ')
+    });
+  }
+
+  private openTeacherAssignment(): void {
+    const lessons = ['math', 'turkish', 'english', 'science', 'puzzle'] as const;
+    const activity = lessons[this.day % lessons.length];
+    this.openLessons('Günlük öğretmen görevi · ' + ACTIVITIES[activity].name, [activity], () => {
+      if (this.daily('teacher-assignment')) return 'Öğretmenin ödülünü bugün aldın.';
+      this.flags.add(this.flagKey('teacher-assignment'));
+      this.money += 5; this.study++;
+      this.refreshHud(false);
+      this.save();
+      return 'Öğretmenin günlük görevi tamamlandı. +₺5 ve +1 ders puanı.';
     });
   }
 
@@ -899,6 +991,36 @@ export class Game {
       this.refreshHud(false);
       return message + (this.save() ? '' : ' Oyun kaydedilemedi.');
     }, () => this.openRecess(guests));
+  }
+
+  private syncDistricts(): void {
+    this.districts.sync(this.adventure.state, this.day, index => this.daily('world:litter:' + index));
+  }
+
+  private openWorldJournal(): void {
+    if (this.mode !== 'play' || this.dialogue.isOpen || this.progressUi.isOpen || this.schoolUi.isOpen || this.lessons.isOpen ||
+        this.adventure.isOpen || this.wheelUntil > this.clock || performance.now() < this.transitionUntil) return;
+    this.prepareSchoolModal();
+    this.adventure.journal();
+  }
+
+  private openDistrict(action: string): void {
+    if (this.riding) { this.hud.toast('Önce bisikletten in.'); return; }
+    this.prepareSchoolModal();
+    this.adventure.interact(action);
+  }
+
+  private takeBus(index: number): void {
+    const stop = BUS_STOPS[index];
+    if (!stop || this.loc.indoors) return;
+    this.transition(() => {
+      this.px = stop.x; this.pz = stop.z; this.py = 0;
+      this.vx = this.vy = this.vz = 0;
+      this.character.group.position.set(this.px, this.py, this.pz);
+      this.snapCamera();
+      this.hud.toast(stop.name + ' durağına geldin.');
+      this.save();
+    });
   }
 
   private buy(name: string): void {
@@ -1130,6 +1252,7 @@ export class Game {
   /* ------------------------------ Mekan geçişleri ------------------------------ */
 
   private enter(id: InteriorId, destination?: { x: number; z: number; yaw: number }): void {
+    if (!this.adventure.canEnter(id)) { this.hud.toast('Gözlem evi için iki hazine ve altı yıldız gerekli.'); return; }
     if (id === 'club' && this.progress.stars < REWARDS.club) {
       this.hud.toast(`Kulüp evi ${REWARDS.club} yıldızla açılır. Günlük görevlerden yıldız kazanabilirsin.`);
       return;
@@ -1143,6 +1266,8 @@ export class Game {
       this.atmosphere.setRoom(r.cx, r.cz, r.w, r.d, true);
       this.snapCamera();
       this.hud.toast(r.welcome);
+      this.sounds.play('door');
+      this.adventure.visit(id);
       if (EXPLORATION_PLACES.some(place => place === id)) {
         this.progress.visited.add(id);
         if (this.progress.visited.size === EXPLORATION_PLACES.length) this.award('explorer');
@@ -1169,11 +1294,13 @@ export class Game {
       this.atmosphere.setRoom(0, 0, 0, 0, false);
       this.snapCamera();
       this.hud.toast('Kapıdan dışarı çıktın.');
+      this.sounds.play('door');
       this.save();
     });
   }
 
   private switchTo(l: Location): void {
+    if (l.id !== 'town' && l.id in DISTRICT_NAMES && !l.group.children.length) l.group.add(buildRoom(ROOMS[l.id]));
     if (l !== this.loc) this.loc.group.visible = false;
     l.group.visible = true;
     const town = this.locations.town;
@@ -1195,8 +1322,11 @@ export class Game {
     const h = Math.floor(this.minute / 60), m = Math.floor(this.minute % 60);
     this.hud.setClock(`${DAYS[this.day % 7]} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
     this.hud.setDay(this.day + 1);
+    this.hud.setGrade(gradeForStudy(this.study));
     this.progressUi.updateStars(this.progress.stars);
     this.schoolUi.updatePeriod(schoolPeriod(this.minute).label, this.onCampus());
+    const { season, weather } = this.adventure.conditions;
+    this.hud.setWeather(SEASONS[season].name + ' · ' + WEATHER_LABELS[weather]);
     this.hud.setStats(this.money, this.energy, this.hunger, this.happiness, this.study);
     let total = 0; this.cart.forEach(v => (total += v));
     this.hud.setCart(this.cart.size, total);

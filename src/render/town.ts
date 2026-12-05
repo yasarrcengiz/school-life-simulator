@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SEASONS } from '../core/adventure';
+import type { Season } from '../core/adventure';
 import {
   BENCHES, BUILDINGS, BuildingDef, FENCE_SEGMENTS, LAMPS, PLAYGROUND, ROAD_HALF, TOWN_BOUND, TREES, seededRandom
 } from '../world/layout';
@@ -8,10 +10,11 @@ import { buildRoadside } from './roadside';
 export interface TownScene {
   group: THREE.Group;
   update(dt: number, t: number): void;
+  setSeason(season: Season): void;
 }
 
 const SW_IN = ROAD_HALF, SW_W = 1.8, SW_OUT = SW_IN + SW_W;
-const EDGE = 106;
+const EDGE = TOWN_BOUND + 1;
 
 function nameplate(text: string, color: number, w: number): THREE.Mesh {
   const cv = document.createElement('canvas');
@@ -93,7 +96,7 @@ function buildTree(x: number, z: number, batch: Batch, leaf: THREE.MeshStandardM
 export function buildTown(): TownScene {
   const group = new THREE.Group();
   const batch = new Batch();
-  const grass = texMat(0x6fa955, 'noise', 2);
+  const grass = texMat(0x6fa955, 'noise', 2).clone();
   const asphalt = texMat(0x424d5a, 'asphalt', 4);
   const sidewalk = texMat(0xc4c4b7, 'stone', 2);
   const line = colorMat(0xf4e8b8, 0.9);
@@ -151,7 +154,7 @@ export function buildTown(): TownScene {
   }
 
   // Ağaçlar (seeded: her açılışta aynı şehir)
-  const leaf = texMat(0x3f8a4a, 'noise', 1.5), trunk = texMat(0x765036, 'planks', 1);
+  const leaf = texMat(0x3f8a4a, 'noise', 1.5).clone(), trunk = texMat(0x765036, 'planks', 1);
   const rnd = seededRandom(99);
   for (const t of TREES) buildTree(t.x, t.z, batch, leaf, trunk, rnd());
 
@@ -198,8 +201,16 @@ export function buildTown(): TownScene {
     group.add(c); clouds.push(c);
   }
 
+  let season: Season | undefined;
   return {
     group,
+    setSeason(next: Season) {
+      if (next === season) return;
+      season = next;
+      grass.map = texMat(SEASONS[season].grass, 'noise', 2).map;
+      leaf.map = texMat(SEASONS[season].leaves, 'noise', 1.5).map;
+      outer.material.color.setHex(SEASONS[season].grass).multiplyScalar(0.86);
+    },
     update(dt: number, t: number) {
       roadside.update(t);
       for (const c of clouds) {

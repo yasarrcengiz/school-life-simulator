@@ -1,3 +1,5 @@
+import { readAdventure } from '../core/adventure';
+import type { AdventureSave } from '../core/adventure';
 import { BADGE_IDS, EXPLORATION_PLACES, REWARDS } from '../core/progress';
 import type { BadgeId } from '../core/progress';
 import { FRIEND_LEVEL_MAX, STUDENTS } from '../core/school';
@@ -30,6 +32,7 @@ export interface SaveData {
   visited: string[];
   flags: string[];
   friendships?: FriendLevels;
+  adventure?: AdventureSave;
   cart: string[];
   bike: { x: number; z: number; rotation: number; riding: boolean };
   quests: Record<Giver, Pick<Quest, 'state' | 'progress'>>;
@@ -63,6 +66,9 @@ export function normalizeAppearance(value: unknown, stars: number): Appearance {
     gender: choice(a.gender, ['boy', 'girl', 'other'], defaults.gender),
     style: style === 'varsity' && stars < REWARDS.varsity ? defaults.style : style,
     accessory: a.accessory === 'medal' && stars < REWARDS.medal ? defaults.accessory : choice(a.accessory, accessories, defaults.accessory),
+    model: choice(a.model, ['classic', 'round', 'sport'], defaults.model),
+    shoes: choice(a.shoes, ['school', 'sneakers', 'boots'], defaults.shoes),
+    backpack: choice(a.backpack, ['red', 'blue', 'none'], defaults.backpack),
     hairStyle: choice(a.hairStyle, ['short', 'long', 'ponytail'], defaults.hairStyle),
     shirt: Math.floor(number(a.shirt, defaults.shirt, 0, 0xffffff)),
     pants: Math.floor(number(a.pants, defaults.pants, 0, 0xffffff)),
@@ -102,6 +108,7 @@ export function loadSave(): SaveData | null {
     visited: EXPLORATION_PLACES.filter(id => strings(s.visited).includes(id)),
     flags: strings(s.flags).filter(flag => flag.startsWith(day + ':')),
     ...(s.friendships === undefined ? {} : { friendships }),
+    ...(s.adventure === undefined ? {} : { adventure: readAdventure(s.adventure, day) }),
     cart: strings(s.cart),
     bike: { x: number(bike.x, -12, -TOWN_BOUND, TOWN_BOUND), z: number(bike.z, 11, -TOWN_BOUND, TOWN_BOUND),
       rotation: number(bike.rotation, Math.PI / 2, -Math.PI, Math.PI), riding: bike.riding === true },

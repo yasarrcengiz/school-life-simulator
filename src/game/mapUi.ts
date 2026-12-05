@@ -1,3 +1,4 @@
+import { BUS_STOPS, DISTRICTS, OUTDOOR } from '../world/district';
 import { BENCHES, BUILDINGS, RACE, SCHOOL_CROSSING_Z, TREES, TOWN_BOUND } from '../world/layout';
 
 export interface MapInfo { x: number; z: number; dirX: number; dirZ: number; indoors: boolean; place: string }
@@ -52,11 +53,19 @@ export class MapUi {
     // Ağaçlar, banklar
     c.fillStyle = '#2f7a3a'; for (const t of TREES) { c.beginPath(); c.arc(this.X(t.x), this.Y(t.z), 1.3 * k, 0, 7); c.fill(); }
     c.fillStyle = '#6b4a2b'; for (const b of BENCHES) c.fillRect(this.X(b.x - 1.2), this.Y(b.z - 0.4), 2.4 * k, 0.8 * k);
+    for (const zone of Object.values(OUTDOOR)) {
+      rect(zone.x - zone.w / 2, zone.z - zone.d / 2, zone.x + zone.w / 2, zone.z + zone.d / 2, '#' + zone.color.toString(16));
+      c.fillStyle = '#143047'; c.textAlign = 'center'; c.font = `bold ${Math.round(3.3 * k)}px Arial`;
+      c.fillText(zone.name, this.X(zone.x), this.Y(zone.z));
+    }
+    for (const stop of BUS_STOPS) rect(stop.x - 0.8, stop.z - 0.8, stop.x + 0.8, stop.z + 0.8, '#fec75d');
     // Binalar
     const colors: Record<string, string> = { school: '#4b8cc4', market: '#c9733c', home: '#b5534a', sports: '#5f7fa6', club: '#526e55' };
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const b of BUILDINGS) {
-      rect(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2, colors[b.id]);
+      const district = DISTRICTS.find(item => item.id === b.id);
+      if (b.id === 'hideout') continue;
+      rect(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2, colors[b.id] ?? '#' + district!.accent.toString(16));
       c.strokeStyle = '#1b2736'; c.lineWidth = 2; c.strokeRect(this.X(b.x - b.w / 2), this.Y(b.z - b.d / 2), b.w * k, b.d * k);
       c.fillStyle = '#fff'; c.font = `bold ${Math.round(3.3 * k)}px Arial`; c.fillText(b.label, this.X(b.x), this.Y(b.z));
       c.fillStyle = '#ffd36a'; c.fillRect(this.X(b.doorX) - 0.9 * k, this.Y(b.z + b.door * b.d / 2) - 0.4 * k, 1.8 * k, 0.8 * k); // kapı

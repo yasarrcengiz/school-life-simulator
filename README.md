@@ -44,6 +44,15 @@ Render: Static Site, `render.yaml` otomatik okunur (build `npm ci && npm run bui
 - Dört sınıf arkadaşının kendi ilgi alanı ve yardım görevi var. Sohbet, görev ve birlikte oynamak arkadaşlığı güçlendirir. Arkadaşlık seviyeleri kaydedilir.
 - Teneffüs salonunda renk bayrağı oyununu takım olarak ya da dostluk yarışı şeklinde oynayabilirsin. Cumanın son teneffüsünde sınıf kutlaması var. Kantinden alınan yiyecekler tokluğu artırır.
 
+## Şehir, spor ve etkinlikler
+
+- **Şehir rehberi** haftalık hedefleri, hazine ipuçlarını, turnuva sonuçlarını ve etkinlik takvimini açar. Dört yer keşfet, iki spor hedefini tamamla ve iki çevre veya bakım etkinliği yaparak haftalık ödülü al.
+- Şehirde park, açık sahalar, koşu ve zıplama parkuru, lunapark, hayvanat bahçesi, dükkanlar, kütüphane ve bilim merkezi var. Servis durakları okul, mağazalar ve park arasında yolculuk sağlar.
+- Futbol, basketbol, koşu, parkur, bowling, saklambaç, yakalamaca ve masa tenisi istasyonlardan açılır. Turnuva panosundan takım yarışına katılabilir, üç branşın hedefini geçerek kupa kazanabilirsin.
+- Bakım merkezinde bir kedi veya köpek sahiplen. Parkta hayvanları besle, bahçeye ağaç veya çiçek dik, su ver ve çöpleri ayır. Mevsim yedi oyun gününde bir değişir.
+- Festival, sanat, robotik ve diğer özel etkinlikler 14 oyun günlük takvimde belirli günlerde açılır. Fen sınıfındaki robot masası ile bilim merkezindeki laboratuvar gün boyu kullanılabilir.
+- Sınıftaki kayıp eşya kutusundan bir arama görevi başlatabilir veya Ayşe Öğretmen’den günlük ders görevi alabilirsin. Ders puanı arttıkça sınıf seviyen yükselir.
+
 ## Kontroller
 - Masaüstü: WASD / oklar, Shift koş, Space zıpla, E etkileşim, C kamera, M harita. Fare: tıkla = kamera döndür.
 - Mobil: sol altta yön tuşu (çapraz dahil), boş yerde sürükle = kamera (çok parmaklı), ZIPLA, KOŞ, ETKİLEŞ, 📷, 🗺️.
@@ -60,4 +69,4 @@ legacy/      Eski prototipler (derlemeye dahil değil)
 ```
 
 ## Henüz yapılmadı
-Geniş şehir haritası ve ek binalar, TV/bilgisayar uygulamaları, market sepet arayüzü, 5.–8. sınıf ilerlemesi, okul dışındaki NPC'lerin ayrıntılı günlük rutinleri. Modeller prosedürel voxel kutulardır.
+TV ve bilgisayar uygulamaları, ayrıntılı market sepeti ve okul dışında genel NPC günlük rutinleri. Karakterler ve binalar prosedürel voxel modelleri kullanır.

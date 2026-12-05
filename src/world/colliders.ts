@@ -1,4 +1,5 @@
 import { CollisionWorld } from '../core/collision';
+import { OUTDOOR_SOLIDS } from './district';
 import {
   BENCHES, BUILDINGS, DOOR_W, FENCE_SEGMENTS, LAMPS, PED_POLES, RoomDef, SIGNS, TRACK_FENCES, TRAFFIC_POLES, TREES, WALL_H, WALL_T
 } from './layout';
@@ -6,6 +7,7 @@ import {
 /** Şehrin çarpışma dünyası: binalar, ağaç gövdeleri, banklar, lambalar, çit. */
 export function buildTownCollision(): CollisionWorld {
   const w = new CollisionWorld();
+  for (const prop of OUTDOOR_SOLIDS) w.addBox(prop.x, prop.z, prop.w, prop.d, prop.h, 0, 'district');
   for (const b of BUILDINGS) w.addBox(b.x, b.z, b.w, b.d, b.h + 0.4, 0, 'building:' + b.id);
   for (const t of TREES) w.addBox(t.x, t.z, 0.7, 0.7, 2.4, 0, 'tree');
   for (const b of BENCHES) w.addBox(b.x, b.z, 3, 0.9, 0.5, 0, 'bench');

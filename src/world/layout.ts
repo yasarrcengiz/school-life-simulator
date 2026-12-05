@@ -3,11 +3,14 @@
  * çarpışma/erişilebilirlik testleri aynı veriyi kullanır.
  */
 
+import { CLEANUP_SPOTS, DISTRICTS, GARDEN_PLOTS, OUTDOOR, TREASURES, districtRooms, districtStation } from './district';
+import type { DistrictRoomId } from './district';
+
 export type CampusRoomId = 'library' | 'scienceRoom' | 'languageRoom' | 'canteen' | 'recess';
-export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club' | CampusRoomId;
+export type LocationId = 'town' | 'market' | 'home' | 'school' | 'sports' | 'club' | CampusRoomId | DistrictRoomId;
 export type InteriorId = Exclude<LocationId, 'town'>;
 
-export const TOWN_BOUND = 105;
+export const TOWN_BOUND = 125;
 export const WALL_T = 0.35;
 export const WALL_H = 4;
 export const DOOR_W = 1.9;
@@ -59,7 +62,8 @@ export const BUILDINGS: BuildingDef[] = [
   building('market', 'MARKET', 'Market kapısı', 17, -13, 12, 10, 5, 'plaster', 0xe6c49b, 0x9a5547, 0x356b49, 1),
   building('home', 'AİLE EVİ', 'Ev kapısı', -18, 20, 12, 11, 5, 'plaster', 0xe8d8c0, 0x9d5144, 0x7b4b35, -1),
   building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 20, 23, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1),
-  building('club', 'KULÜP EVİ', 'Kulüp evi kapısı', 36, 19, 10, 8, 4, 'plaster', 0xe7cfa1, 0x536f53, 0x3d614f, -1)
+  building('club', 'KULÜP EVİ', 'Kulüp evi kapısı', 36, 19, 10, 8, 4, 'plaster', 0xe7cfa1, 0x536f53, 0x3d614f, -1),
+  ...DISTRICTS.map(b => building(b.id, b.sign, b.name + ' kapısı', b.x, b.z, b.w, b.d, b.h, 'plaster', b.color, b.accent, b.accent, b.door))
 ];
 
 /** Yol/kaldırım şeritleri (yarı genişlikler); ağaç yerleşimi için. */
@@ -130,6 +134,8 @@ export const TREES: { x: number; z: number }[] = (() => {
     const x = (rnd() - 0.5) * 205, z = (rnd() - 0.5) * 205;
     if (Math.abs(x) < SIDEWALK_OUTER + 3 || Math.abs(z) < SIDEWALK_OUTER + 3) continue;
     if (nearBuilding(x, z, 5)) continue;
+    if (Object.values(OUTDOOR).some(zone => Math.abs(zone.x - x) < zone.w / 2 + 2 && Math.abs(zone.z - z) < zone.d / 2 + 2)) continue;
+    if ([...Object.values(TREASURES), ...GARDEN_PLOTS, ...CLEANUP_SPOTS].some(spot => Math.hypot(spot.x - x, spot.z - z) < 2.2)) continue;
     if (Math.abs(x - PLAYGROUND.x) < PLAYGROUND.w / 2 + 3 && Math.abs(z - PLAYGROUND.z) < PLAYGROUND.d / 2 + 3) continue;
     if (BENCHES.some(b => Math.hypot(b.x - x, b.z - z) < 4)) continue;
     if (x > RACE.zone.minX && x < RACE.zone.maxX && z > RACE.zone.minZ && z < RACE.zone.maxZ) continue;
@@ -173,7 +179,7 @@ export interface FurnitureDef {
 }
 
 export type ActionId =
-  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport' | 'campus' | 'read' | 'science' | 'language' | 'canteen' | 'recess';
+  | 'exit' | 'buy' | 'checkout' | 'sleep' | 'study' | 'play' | 'board' | 'sport' | 'campus' | 'read' | 'science' | 'language' | 'canteen' | 'recess' | 'district';
 
 export interface InteractDef {
   name: string;
@@ -265,6 +271,7 @@ function homeRoom(): RoomDef {
     { name: 'Yatak', action: 'sleep', x: -4, z: -5, reach: 1.6, rect: { x: -4, z: -5, w: 3.6, d: 4.4 } },
     { name: 'Ders masası', action: 'study', x: 3, z: -6.2, reach: 1.7, rect: { x: 3, z: -6.2, w: 4.2, d: 2.1 } },
     { name: 'Oyun konsolu', action: 'play', x: 3, z: 5.4, reach: 1.7, rect: { x: 3, z: 5.4, w: 3.4, d: 0.8 } },
+    districtStation('Evcil hayvan köşesi', 'petHome', -5.5, 2.5),
     { name: 'Çıkış', action: 'exit', x: 0, z: 6.9, reach: 2.2 }
   ];
   return {
@@ -304,6 +311,8 @@ function schoolRoom(): RoomDef {
   }
   const it: InteractDef[] = [
     { name: 'Akıllı tahta', action: 'board', x: 0, z: -8, reach: 3.0 },
+    districtStation('Okul etkinlik panosu', 'calendar', 4.4, -7.1),
+    districtStation('Kayıp eşya kutusu', 'lost', 9, -2.6),
     ...Object.entries(CAMPUS_DOORS).map(([id, door]): InteractDef => ({
       name: door.name, action: 'campus', x: door.x, z: door.z, reach: 2.1, destination: id as CampusRoomId
     })),
@@ -333,6 +342,8 @@ function sportsRoom(): RoomDef {
   const it: InteractDef[] = [
     { name: 'Spor ekipmanları', action: 'sport', x: -7, z: 5, reach: 1.6, rect: { x: -7, z: 5, w: 1.6, d: 1.6 } },
     { name: 'Spor ekipmanları', action: 'sport', x: 7, z: 5, reach: 1.6, rect: { x: 7, z: 5, w: 1.6, d: 1.6 } },
+    districtStation('Masa tenisi', 'tennis', 8.3, -2.5),
+    districtStation('Okullar arası turnuva panosu', 'tournament', -8.1, -2.5),
     { name: 'Çıkış', action: 'exit', x: 0, z: 7.9, reach: 2.2 }
   ];
   return {
@@ -358,6 +369,7 @@ function libraryRoom(): RoomDef {
     id: 'library', cx: 260, cz: 0, w: 12, d: 10, floor: 'wood', wallColor: 0xbacfd1, furniture,
     interactions: [
       { name: 'Okuma masası', action: 'read', x: 0, z: -1.5, reach: 1.8, rect: { x: 0, z: -1.5, w: 3.6, d: 1.8 } },
+      districtStation('Kayıp yıldız ayracı', 'lostItem', 3.7, -2.9),
       { name: 'Sınıfa dön', action: 'exit', x: 0, z: 4.4, reach: 2.2 }
     ],
     welcome: 'Kütüphaneye hoş geldin. Kısa öyküler için okuma masasına yaklaş.'
@@ -383,6 +395,7 @@ function subjectRoom(id: 'scienceRoom' | 'languageRoom'): RoomDef {
     interactions: [
       { name: science ? 'Deney tezgâhı' : 'Dil etkinlik masası', action: science ? 'science' : 'language',
         x: 0, z: -3.2, reach: 1.8, rect: { x: 0, z: -3.2, w: 3, d: 1.15 } },
+      ...(science ? [districtStation('Okul robotik masası', 'robot', 4.8, -2.9)] : []),
       CAMPUS_BACK
     ],
     welcome: science ? 'Fen sınıfı. Deney tezgâhında bir gözlem yapabilirsin.' : 'Dil sınıfı. Masada Türkçe ve İngilizce oyunları var.'
@@ -423,6 +436,7 @@ function recessRoom(): RoomDef {
 }
 
 export const ROOMS: Record<InteriorId, RoomDef> = {
+  ...districtRooms(),
   market: marketRoom(),
   home: homeRoom(),
   school: schoolRoom(),

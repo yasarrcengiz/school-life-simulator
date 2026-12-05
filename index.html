@@ -16,7 +16,7 @@
   <div class="stats">
     <div class="panel stat"><span id="playerLabel">Oyuncu</span><b id="clock">Pazartesi · 07:00</b></div>
     <div class="panel stat"><span>Para</span><b id="money">₺150</b></div>
-    <div class="panel stat"><span>Seviye</span><b>5. Sınıf</b></div>
+    <div class="panel stat"><span>Seviye</span><b id="schoolGrade">5. Sınıf</b></div>
   </div>
 </div>
 
@@ -26,7 +26,7 @@
   <div class="meter"><label><span>ENERJİ</span><b id="energyText">100%</b></label><div class="track"><div class="fill" id="energyBar"></div></div></div>
   <div class="meter"><label><span>TOKLUK</span><b id="hungerText">85%</b></label><div class="track"><div class="fill warm" id="hungerBar"></div></div></div>
   <div class="meter"><label><span>MUTLULUK</span><b id="happyText">70%</b></label><div class="track"><div class="fill pink" id="happyBar"></div></div></div>
-  <div class="mini"><span id="location">📍 Şehir</span><span>📚 Ders puanı: <b id="studyText">0</b></span><span id="cartInfo">🛒 Sepet boş</span><span id="ballInfo">🏀 Sayı: 0 / 0</span></div>
+  <div class="mini"><span id="location">📍 Şehir</span><span id="weatherInfo"></span><span>📚 Ders puanı: <b id="studyText">0</b></span><span id="cartInfo">🛒 Sepet boş</span><span id="ballInfo">🏀 Sayı: 0 / 0</span></div>
   <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala · C: kamera · E: etkileşim · M: harita</div>
 </div>
 
@@ -35,6 +35,7 @@
     <button type="button" id="openCollection" aria-label="Başarılar ve ödüller"><span id="starCount">⭐ 0</span></button>
     <button type="button" id="openSettings" aria-label="Oyun ayarları">⚙ Ayarlar</button>
   </div>
+  <button type="button" id="openWorld">Şehir rehberi</button>
   <button type="button" id="openSchool">Okul ve arkadaşlar<span id="schoolPeriod"></span></button>
   <button type="button" id="minimapButton" aria-label="Şehir haritasını aç">
     <canvas id="miniMap" width="176" height="124" aria-hidden="true"></canvas>
@@ -79,6 +80,15 @@
   <canvas id="mapCanvas" width="640" height="640"></canvas>
   <div class="mapLegend"><span><i style="background:#e63946"></i> Sen</span><span><i style="background:#8b6b3f"></i> Yarış pisti</span><span><i style="background:#4b8cc4"></i> Okul</span><span><i style="background:#c9733c"></i> Market</span></div>
 </div>
+
+<dialog id="worldDialog" class="world-dialog" aria-labelledby="worldTitle">
+  <header><h2 id="worldTitle"></h2><button type="button" id="worldClose" aria-label="Şehir menüsünü kapat" autofocus>✕</button></header>
+  <div id="worldBody"></div>
+</dialog>
+<dialog id="arcadeDialog" class="world-dialog" aria-labelledby="arcadeTitle">
+  <header><h2 id="arcadeTitle"></h2><button type="button" id="arcadeClose" aria-label="Spor oyununu kapat" autofocus>✕</button></header>
+  <div id="arcadeBody"></div>
+</dialog>
 
 <dialog id="schoolDialog" aria-labelledby="schoolTitle">
   <header><h2 id="schoolTitle"></h2><button type="button" id="closeSchool" aria-label="Okul menüsünü kapat" autofocus>✕</button></header>

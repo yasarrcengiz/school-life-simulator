@@ -1,4 +1,4 @@
-import { Appearance, DEFAULT_APPEARANCE, Gender, HairStyle, OutfitStyle } from '../entities/character';
+import { Appearance, Backpack, CharacterModel, DEFAULT_APPEARANCE, Gender, HairStyle, OutfitStyle, Shoes } from '../entities/character';
 
 import { REWARDS } from '../core/progress';
 import { normalizeAppearance } from './persistence';
@@ -71,6 +71,7 @@ export function setupCreator(onChange: (a: Appearance) => void, onStart: (a: App
     if (v === 'boy' && a.hairStyle === 'long') a.hairStyle = 'short';
     repaints.forEach(p => p());
   });
+  options<CharacterModel>('Karakter modeli', [['classic', 'Klasik'], ['round', 'Yuvarlak'], ['sport', 'Sportif']], () => a.model, v => { a.model = v; });
   const outfits: [OutfitStyle, string][] = [['tshirt', 'Tişört'], ['hoodie', 'Kazak'], ['uniform', 'Okul önlüğü'], ['dress', 'Elbise']];
   if (existing && existing.stars >= REWARDS.varsity) outfits.push(['varsity', 'Kulüp ceketi']);
   options<OutfitStyle>('Kıyafet', outfits, () => a.style, v => { a.style = v; });
@@ -79,6 +80,8 @@ export function setupCreator(onChange: (a: Appearance) => void, onStart: (a: App
   swatches('Ten rengi', SKINS, () => a.skin, v => { a.skin = v; });
   options<HairStyle>('Saç stili', [['short', 'Kısa'], ['long', 'Uzun'], ['ponytail', 'At kuyruğu']], () => a.hairStyle, v => { a.hairStyle = v; });
   swatches('Saç rengi', HAIRS, () => a.hair, v => { a.hair = v; });
+  options<Shoes>('Ayakkabı', [['school', 'Okul ayakkabısı'], ['sneakers', 'Spor ayakkabı'], ['boots', 'Bot']], () => a.shoes, v => { a.shoes = v; });
+  options<Backpack>('Sırt çantası', [['red', 'Kırmızı'], ['blue', 'Mavi'], ['none', 'Çantasız']], () => a.backpack, v => { a.backpack = v; });
   const accessories: [string, string][] = [['none', 'Yok'], ['cap', 'Şapka'], ['glasses', 'Gözlük'], ['headphones', 'Kulaklık'], ['bow', 'Toka']];
   if (existing && existing.stars >= REWARDS.medal) accessories.push(['medal', 'Altın madalya']);
   options<string>('Aksesuar', accessories, () => a.accessory, v => { a.accessory = v; });

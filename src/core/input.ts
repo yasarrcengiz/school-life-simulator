@@ -97,7 +97,7 @@ export class Input {
   private bindButtons(): void {
     const on = (sel: string, fn: () => void) => {
       const el = document.querySelector<HTMLElement>(sel);
-      el?.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+      el?.addEventListener('click', fn);
     };
     on('[data-action=jump]', () => { this.jumpQueued = true; });
     on('[data-action=use]', () => { this.interactQueued = true; });

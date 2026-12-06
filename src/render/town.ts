@@ -24,7 +24,7 @@ function nameplate(text: string, color: number, w: number): THREE.Mesh {
   c.fillRect(0, 0, 512, 128);
   c.strokeStyle = '#f6d37a'; c.lineWidth = 8; c.strokeRect(5, 5, 502, 118);
   c.fillStyle = '#fff'; c.font = 'bold 50px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, 256, 66);
+  c.fillText(text, 256, 66, 476);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -80,8 +80,12 @@ function buildBuilding(b: BuildingDef, batch: Batch, group: THREE.Group): void {
   batch.box(b.x, 2.6, face + b.door * 0.7, 3.4, 0.2, 1.6, colorMat(0xe9e3d5));
   batch.box(b.x, 0, face + b.door * 1.4, 2.6, 0.06, 1.4, colorMat(0xffd36a, 0.9, 0.6), { cast: false, receive: false });
 
-  const sign = nameplate(b.label, b.signColor, Math.min(b.w * 0.6, 6.5));
-  sign.position.set(b.x, Math.min(b.h - 1.4, 3.8), face + b.door * 0.16);
+  // Keep the whole board between the top of the canopy and the roof.
+  const bottom = 2.88;
+  const width = Math.min(b.w * 0.6, 6.5, (b.h - 0.08 - bottom) * 4);
+  batch.box(b.x, 2.76, face + b.door * 1.44, width * 0.5, 0.16, 0.14, trim);
+  const sign = nameplate(b.label, b.signColor, width);
+  sign.position.set(b.x, bottom + width / 8, face + b.door * 1.52);
   if (b.door === -1) sign.rotation.y = Math.PI;
   group.add(sign);
 }

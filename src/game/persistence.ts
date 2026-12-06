@@ -35,7 +35,7 @@ export interface SaveData {
   adventure?: AdventureSave;
   cart: string[];
   bike: { x: number; z: number; rotation: number; riding: boolean };
-  quests: Record<Giver, Pick<Quest, 'state' | 'progress'>>;
+  quests: Record<Giver, Pick<Quest, 'state' | 'progress' | 'purchased'>>;
 }
 
 type Data = Record<string, unknown>;
@@ -84,7 +84,8 @@ export function loadSave(): SaveData | null {
   const stars = Math.floor(number(s.stars, 0));
   const scanQuest = (giver: Giver): SaveData['quests'][Giver] => {
     const q = object(object(s.quests)[giver]);
-    return { state: choice(q.state, ['offered', 'active', 'done', 'claimed'], 'offered'), progress: Math.floor(number(q.progress, 0)) };
+    return { state: choice(q.state, ['offered', 'active', 'done', 'claimed'], 'offered'), progress: Math.floor(number(q.progress, 0)),
+      ...(Array.isArray(q.purchased) ? { purchased: strings(q.purchased) } : {}) };
   };
   const bike = object(s.bike);
   const storedFriends = object(s.friendships);
@@ -117,6 +118,25 @@ export function loadSave(): SaveData | null {
 }
 
 export const storeSave = (save: SaveData): boolean => write(SAVE_KEY, save);
+
+export function openSaveSession() {
+  let expected: string | null;
+  try { expected = localStorage.getItem(SAVE_KEY); } catch { expected = null; }
+  return {
+    current(): boolean {
+      try { return localStorage.getItem(SAVE_KEY) === expected; } catch { return true; }
+    },
+    store(data: SaveData): boolean {
+      try {
+        if (localStorage.getItem(SAVE_KEY) !== expected) return false;
+        const snapshot = JSON.stringify(data);
+        localStorage.setItem(SAVE_KEY, snapshot);
+        expected = snapshot;
+        return true;
+      } catch { return false; }
+    }
+  };
+}
 
 export function loadSettings(): Settings {
   const s = object(read(SETTINGS_KEY));

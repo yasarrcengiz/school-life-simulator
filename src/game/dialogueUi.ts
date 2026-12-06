@@ -37,7 +37,7 @@ export class DialogueUi {
     list.forEach((c, i) => {
       const b = document.createElement('button');
       b.textContent = `${i + 1}. ${c.label}`;
-      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.choose(i); });
+      b.addEventListener('click', () => this.choose(i));
       this.choicesEl.appendChild(b);
     });
     this.choicesEl.style.visibility = 'hidden';

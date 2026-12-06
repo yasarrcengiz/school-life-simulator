@@ -2,9 +2,23 @@ import { describe, it, expect } from 'vitest';
 import { TrafficSim, signalState, pedestrianWalk, CAR_LEN, CAR_W } from '../src/core/trafficSim';
 import { BallSim, shoot } from '../src/core/ball';
 import { QuestBoard, generateQuest, levelOf } from '../src/core/quests';
+
 import { LAP_LEN, TOTAL_LEN, makeRacers, pathPoint, stepRacer, PlayerRace, placeOf, prizeFor, racerSpeeds, CHECKPOINTS } from '../src/core/race';
 import { LANES, ROOMS, RACE, HOOP, BALL_SPAWN } from '../src/world/layout';
 import { seededRandom } from '../src/world/layout';
+
+it('alışverişte farklı fişleri birleştirir ve aynı ürünü bir kez sayar', () => {
+  const board = new QuestBoard();
+  board.sync(3);
+  board.accept('Anne');
+  const q = board.quests.Anne;
+  const [first, second] = q.items!;
+  board.onEvent({ t: 'checkout', items: [first] });
+  board.onEvent({ t: 'checkout', items: [first, first] });
+  expect(q.progress).toBe(1);
+  board.onEvent({ t: 'checkout', items: [second] });
+  expect(q.state).toBe('done');
+});
 
 describe('Trafik', () => {
   it('araçlar yürüme, koşma ve bisikletten hızlı', () => {

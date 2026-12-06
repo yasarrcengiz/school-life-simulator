@@ -13,6 +13,7 @@ export interface Quest {
   title: string; desc: string;
   target: number; progress: number;
   items?: string[];       // buy: gereken ürünler
+  purchased?: string[];
   rank?: number;          // race: bu sıra veya daha iyisi
   reward: number; level: number;
   state: QuestState;
@@ -92,7 +93,10 @@ export class QuestBoard {
       if (q.state !== 'active') continue;
       switch (ev.t) {
         case 'checkout':
-          if (q.kind === 'buy' && q.items) q.progress = Math.max(q.progress, q.items.filter(i => ev.items.includes(i)).length);
+          if (q.kind === 'buy' && q.items) {
+            q.purchased = q.items.filter(item => q.purchased?.includes(item) || ev.items.includes(item));
+            q.progress = q.purchased.length;
+          }
           break;
         case 'study': if (q.kind === 'study') q.progress++; break;
         case 'basket': if (q.kind === 'basket') q.progress++; break;

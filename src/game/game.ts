@@ -31,7 +31,7 @@ import { Hud } from './hud';
 import { DialogueUi } from './dialogueUi';
 import { buildDialogue } from './dialogues';
 import { MapUi } from './mapUi';
-import { loadSettings, storeSave, storeSettings } from './persistence';
+import { loadSettings, openSaveSession, storeSettings } from './persistence';
 import type { SaveData, Settings } from './persistence';
 import { ProgressUi } from './progressUi';
 import { Sounds } from './sounds';
@@ -74,6 +74,7 @@ export class Game {
   private camera: THREE.PerspectiveCamera;
   private atmosphere: Atmosphere;
   private input: Input;
+  readonly saveSession = openSaveSession();
   private hud = new Hud();
   private dialogue = new DialogueUi(() => { this.save(); });
   private progress = new Progress();
@@ -324,7 +325,7 @@ export class Game {
     this.syncDistricts();
     const { Anne, Baba } = this.board.quests;
     const today = this.board.day === this.day;
-    return storeSave({
+    return this.saveSession.store({
       version: 1, appearance: this.appearance, day: this.day, minute: this.minute,
       loc: this.loc.id, x: this.px, y: this.py, z: this.pz, yaw: wrapA(this.yaw), pitch: this.pitch,
       facing: wrapA(this.facing), firstPerson: this.firstPerson,
@@ -333,8 +334,8 @@ export class Game {
       visited: [...this.progress.visited], flags: [...this.flags], friendships: this.friendships, adventure: this.adventure.state, cart: [...this.cart.keys()],
       bike: { x: this.bike.group.position.x, z: this.bike.group.position.z, rotation: wrapA(this.bike.group.rotation.y), riding: this.riding },
       quests: {
-        Anne: today ? { state: Anne.state, progress: Anne.progress } : { state: 'offered', progress: 0 },
-        Baba: today ? { state: Baba.state, progress: Baba.progress } : { state: 'offered', progress: 0 }
+        Anne: today ? { state: Anne.state, progress: Anne.progress, purchased: Anne.purchased } : { state: 'offered', progress: 0 },
+        Baba: today ? { state: Baba.state, progress: Baba.progress, purchased: Baba.purchased } : { state: 'offered', progress: 0 }
       }
     });
   }
@@ -358,6 +359,12 @@ export class Game {
       quest.state = state;
       quest.progress = state === 'done' || state === 'claimed' ? quest.target :
         state === 'active' ? Math.min(quest.target - 1, saved.quests[giver].progress) : 0;
+      if (quest.items && state === 'active') {
+        // Older saves recorded only the count. Credit the first N requested products.
+        const purchased = saved.quests[giver].purchased ?? quest.items.slice(0, quest.progress);
+        quest.purchased = quest.items.filter(item => purchased.includes(item));
+        quest.progress = quest.purchased.length;
+      }
     }
     const id = (saved.loc === 'club' && saved.stars < REWARDS.club) || !this.adventure.canEnter(saved.loc) ? 'town' : saved.loc;
     const loc = this.locations[id];
@@ -1045,9 +1052,10 @@ export class Game {
   }
 
   private sleep(): void {
-    if (this.minute >= 420) this.day++;
+    const nextDay = this.minute >= 420;
+    if (nextDay) this.day++;
     this.minute = 420; this.energy = 100; this.hunger = Math.max(0, this.hunger - 8);
-    this.hud.toast('Yatağa uzandın, uyudun ve sabah uyandın. Yeni bir gün başladı!');
+    this.hud.toast(nextDay ? 'Yeni bir gün başladı! Saat 07.00’de uyandın.' : 'Dinlendin! Saat 07.00’de uyandın.');
   }
 
   /* ------------------------------ Bank ------------------------------ */

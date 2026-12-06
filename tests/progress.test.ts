@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Progress } from '../src/core/progress';
 import { DEFAULT_APPEARANCE } from '../src/entities/character';
-import { loadSave, loadSettings, normalizeAppearance, storeSave, storeSettings } from '../src/game/persistence';
+import { loadSave, loadSettings, normalizeAppearance, openSaveSession, storeSave, storeSettings } from '../src/game/persistence';
 import type { SaveData } from '../src/game/persistence';
 
 const save: SaveData = {
@@ -39,6 +39,17 @@ describe('İlerleme ve kayıt', () => {
     expect(normalizeAppearance(save.appearance, 3)).toMatchObject({ style: 'varsity', accessory: 'medal' });
     expect(normalizeAppearance({ style: 'dress', accessory: 'bow' }, 0))
       .toMatchObject({ style: 'dress', accessory: 'bow' });
+  });
+
+  it('eski sekme kapanırken güncel kaydı ezmez', () => {
+    memoryStorage();
+    const active = openSaveSession();
+    const stale = openSaveSession();
+    expect(active.store(save)).toBe(true);
+    expect(stale.current()).toBe(false);
+    expect(stale.store({ ...save, money: 0 })).toBe(false);
+    expect(loadSave()?.money).toBe(save.money);
+    expect(active.store({ ...save, money: 300 })).toBe(true);
   });
 
   it('oyunu ve ayarları bağımsız saklar', () => {

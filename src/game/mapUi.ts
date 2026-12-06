@@ -67,7 +67,7 @@ export class MapUi {
       if (b.id === 'hideout') continue;
       rect(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2, colors[b.id] ?? '#' + district!.accent.toString(16));
       c.strokeStyle = '#1b2736'; c.lineWidth = 2; c.strokeRect(this.X(b.x - b.w / 2), this.Y(b.z - b.d / 2), b.w * k, b.d * k);
-      c.fillStyle = '#fff'; c.font = `bold ${Math.round(3.3 * k)}px Arial`; c.fillText(b.label, this.X(b.x), this.Y(b.z));
+      c.fillStyle = '#fff'; c.font = `bold ${Math.round(3.3 * k)}px Arial`; c.fillText(b.label, this.X(b.x), this.Y(b.z), (b.w - 0.6) * k);
       c.fillStyle = '#ffd36a'; c.fillRect(this.X(b.doorX) - 0.9 * k, this.Y(b.z + b.door * b.d / 2) - 0.4 * k, 1.8 * k, 0.8 * k); // kapı
     }
     c.fillStyle = '#fff'; c.font = `bold ${Math.round(4.2 * k)}px Arial`;

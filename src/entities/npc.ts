@@ -10,8 +10,8 @@ function labelSprite(text: string, sub: string): THREE.Sprite {
   c.beginPath(); c.roundRect(4, 8, 312, 80, 18); c.fill();
   c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
   c.fillStyle = '#fff'; c.font = 'bold 30px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, 160, 40);
-  c.fillStyle = '#ffd36a'; c.font = '22px Arial'; c.fillText(sub, 160, 68);
+  c.fillText(text, 160, sub ? 40 : 48);
+  if (sub) { c.fillStyle = '#ffd36a'; c.font = '22px Arial'; c.fillText(sub, 160, 68); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
   sp.scale.set(2.6, 0.78, 1);
@@ -43,7 +43,7 @@ export class Npc {
     this.group.add(this.character.group);
     this.loc = def.loc;
     this.mode = def.mode;
-    this.label = labelSprite(def.name, def.role);
+    this.label = labelSprite(def.name, def.role.toLocaleLowerCase('tr-TR') === def.name.toLocaleLowerCase('tr-TR') ? '' : def.role);
     this.label.position.y = 3.0; this.label.visible = false;
     this.group.add(this.label);
     this.place(def, origin, parent);

@@ -44,14 +44,19 @@ export class Hud {
       `<div class="q ${l.state}"><span class="qp">${l.state === 'active' || l.state === 'done' ? l.progress : label[l.state]}</span><b>${l.giver}</b> · ${l.title}</div>`).join(''));
   }
 
-  setPrompt(name: string | null): void {
+  /** Etkileşim önerisi: [E] tuş ikonu + ikon + etiket (görünüm CSS'te). */
+  setPrompt(name: string | null, icon = '✋'): void {
     const b = this.el('interact');
     if (!b) return;
-    const label = name ? 'E · ' + name.toLocaleUpperCase('tr-TR') : '';
-    if (this.cache.get('prompt') === label) return;
-    this.cache.set('prompt', label);
-    b.style.display = name ? 'block' : 'none';
-    b.textContent = label;
+    const key = name ? icon + '|' + name : '';
+    if (this.cache.get('prompt') === key) return;
+    this.cache.set('prompt', key);
+    b.style.display = name ? 'flex' : 'none';
+    b.replaceChildren();
+    if (!name) return;
+    const mk = (cls: string, t: string) => { const e = document.createElement('span'); e.className = cls; e.textContent = t; return e; };
+    b.append(mk('pkey', 'E'), mk('pico', icon), mk('plabel', name));
+    b.setAttribute('aria-label', name + ' (E)');
   }
 
   setStatus(msg: string | null): void {

@@ -28,6 +28,7 @@ import {
 } from '../world/layout';
 import { BUS_STOPS, CLEANUP_SPOTS, DISTRICT_NAMES, GARDEN_PLOTS, TOWN_STATIONS, TREASURE_IDS, TREASURES } from '../world/district';
 import { Hud } from './hud';
+import { promptIcon, speakerMeta } from './dialogueStyle';
 import { DialogueUi } from './dialogueUi';
 import { buildDialogue } from './dialogues';
 import { MapUi } from './mapUi';
@@ -737,7 +738,7 @@ export class Game {
     if (this.seat) label = 'Kalk';
     else if (this.ballHeld) label = 'Şut at';
     else if (this.riding && !label && this.loc.id === 'town') label = 'Bisikletten in';
-    this.hud.setPrompt(label);
+    this.hud.setPrompt(label, label ? promptIcon(label) : undefined);
     this.updateStatus();
   }
 
@@ -789,7 +790,7 @@ export class Game {
       toast: m => this.hud.toast(m)
     });
     this.vx = this.vz = 0;
-    this.dialogue.start(node, () => { npc.talking = false; });
+    this.dialogue.start(node, () => { npc.talking = false; }, speakerMeta(npc.def));
   }
 
   private event(ev: QuestEvent): void {

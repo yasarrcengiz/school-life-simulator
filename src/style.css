@@ -122,6 +122,14 @@ body.creating #creator{display:flex;flex-direction:column}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .swatches button{width:34px;height:34px;border-radius:50%;border:3px solid #ffffff30;cursor:pointer;padding:0;touch-action:manipulation}
 .swatches button.sel{border-color:#fff;box-shadow:0 0 0 3px var(--gold)}
+#startNotice:not(:empty) {
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: #10243b;
+  border-radius: 12px;
+  color: #fff;
+  font: 700 14px Nunito, system-ui, sans-serif;
+}
 #startGame{flex:none;width:100%;margin-top:8px;padding:14px;border:0;border-radius:14px;background:var(--gold);color:#253247;font:900 16px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
 @media(max-width:700px),(max-aspect-ratio:1/1){
   #creator{top:auto;left:0;width:100%;height:62vh;height:62dvh;background:none;padding:8px calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}

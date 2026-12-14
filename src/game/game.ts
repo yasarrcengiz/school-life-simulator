@@ -75,7 +75,7 @@ export class Game {
   private camera: THREE.PerspectiveCamera;
   private atmosphere: Atmosphere;
   private input: Input;
-  readonly saveSession = openSaveSession();
+  private saveSession = openSaveSession();
   private hud = new Hud();
   private dialogue = new DialogueUi(() => { this.save(); });
   private progress = new Progress();
@@ -303,6 +303,7 @@ export class Game {
 
   start(appearance: Appearance, saved: SaveData | null): void {
     if (this.mode === 'play') return;
+    this.saveSession = openSaveSession();
     this.mode = 'play';
     this.input.enabled = true;
     document.body.classList.remove('creating');
@@ -318,6 +319,10 @@ export class Game {
     if (!this.save()) this.hud.toast('Bu tarayıcıda oyun kaydedilemedi.');
     void this.sounds.enable();
     this.canvas.focus();
+  }
+
+  saveBeforeTransfer(): boolean {
+    return this.save();
   }
 
   private save(): boolean {

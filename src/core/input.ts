@@ -71,7 +71,7 @@ export class Input {
     document.querySelector('#pad .leftkey')?.classList.toggle('on', x < -t);
     document.querySelector('#pad .rightkey')?.classList.toggle('on', x > t);
     const knob = document.querySelector<HTMLElement>('#pad .knob');
-    if (knob) knob.style.transform = `translate(${x * 34}px, ${-z * 34}px)`;
+    if (knob) knob.style.transform = `translate(${x * 52}%, ${-z * 52}%)`;
   }
 
   private bindPad(): void {

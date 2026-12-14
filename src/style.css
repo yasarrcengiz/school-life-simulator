@@ -169,3 +169,64 @@ body.creating #crosshair{display:none!important}
 @media(max-height:480px) and (pointer:coarse){.left #questList{display:none}.left .eyebrow{display:none}#mapPanel{width:min(78vw,calc(100vh - 50px))}}
 
 @media(max-width:700px){body.dialogue .hud.left{display:none}body.dialogue #interact{display:none!important}}
+
+.hudToggle { display: none; }
+@media (max-width: 700px), (pointer: coarse) {
+  .hud.top {
+    inset: calc(8px + var(--sat)) calc(8px + var(--sar)) auto calc(8px + var(--sal));
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    z-index: 7;
+  }
+  .top .brand, .top .stat span, .top .stat:nth-child(3), .left .hint { display: none; }
+  .top .stats { gap: 0; flex-wrap: nowrap; background: #10233be6; border-radius: 14px; }
+  .top .stat { min-width: 0; padding: 6px; background: none; border: none; box-shadow: none; white-space: nowrap; }
+  .top .stat b { font-size: clamp(10px, 3vw, 13px); }
+  .top #money { color: var(--gold); }
+  .hudToggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 11px;
+    border: 1px solid #ffffff40;
+    border-radius: 14px;
+    background: #10233bea;
+    color: white;
+    font: 900 12px Nunito, system-ui, sans-serif;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  .hudToggle::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid var(--gold);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .hudToggle[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
+  .hudToggle[aria-expanded=true] { border-color: var(--gold); }
+  #questPanel, #toolsPanel {
+    display: none;
+    top: calc(58px + var(--sat));
+    max-height: calc(100vh - 72px - var(--sat) - var(--sab));
+    max-height: calc(100dvh - 72px - var(--sat) - var(--sab));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    pointer-events: auto;
+    z-index: 7;
+  }
+  #questPanel { width: min(260px, 88vw); left: calc(8px + var(--sal)); padding: 14px; background: #10233bf5; }
+  #questPanel.expanded, #questPanel #questList, #questPanel .eyebrow, #questPanel .meter { display: block; }
+  #questPanel .meter { width: auto; margin: 8px 0; }
+  #questPanel .mini { display: flex; font-size: 12px; }
+  #questPanel .q { font-size: 11px; }
+  #toolsPanel.expanded { display: grid; width: 166px; right: calc(8px + var(--sar)); justify-items: stretch; }
+  #toolsPanel button { min-height: 44px; font-size: 12px; }
+  #toolsPanel .playButtons button { flex: auto; }
+  body.dialogue .hud.top, body.dialogue #toolsPanel { display: none; }
+}

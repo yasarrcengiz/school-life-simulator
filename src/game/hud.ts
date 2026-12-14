@@ -2,6 +2,34 @@
 export interface QuestLine { giver: string; title: string; progress: string; state: string }
 
 export class Hud {
+  constructor() {
+    const toggles = document.querySelectorAll<HTMLButtonElement>('.hudToggle');
+    let active: HTMLButtonElement | null = null;
+    const close = () => {
+      if (!active) return;
+      active.setAttribute('aria-expanded', 'false');
+      this.el(active.getAttribute('aria-controls')!).classList.remove('expanded');
+      active = null;
+    };
+    toggles.forEach(button => button.addEventListener('click', () => {
+      const wasOpen = active === button;
+      close();
+      if (wasOpen) return;
+      active = button;
+      button.setAttribute('aria-expanded', 'true');
+      this.el(button.getAttribute('aria-controls')!).classList.add('expanded');
+    }));
+    document.addEventListener('pointerdown', event => {
+      if (active && event.target instanceof Element && !event.target.closest('.hudToggle, .hud.expanded')) close();
+    });
+    this.el('toolsPanel').addEventListener('click', event => {
+      if (event.target instanceof Element && event.target.closest('button')) close();
+    });
+    document.addEventListener('keydown', event => {
+      if (active && event.key === 'Escape') { active.focus(); close(); }
+    });
+  }
+
   private cache = new Map<string, string>();
   private toastTimer = 0; private bannerTimer = 0;
 

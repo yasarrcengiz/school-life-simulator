@@ -12,15 +12,17 @@
 <div id="crosshair"></div>
 
 <div class="hud top">
+  <button class="hudToggle" type="button" aria-controls="questPanel" aria-expanded="false">Görevler</button>
   <div class="panel brand"><small>VOXEL LIFE SIMULATOR</small><b>SCHOOL LIFE <span class="dot">●</span></b></div>
   <div class="stats">
     <div class="panel stat"><span id="playerLabel">Oyuncu</span><b id="clock">Pazartesi · 07:00</b></div>
     <div class="panel stat"><span>Para</span><b id="money">₺150</b></div>
     <div class="panel stat"><span>Seviye</span><b id="schoolGrade">5. Sınıf</b></div>
   </div>
+  <button class="hudToggle" type="button" aria-controls="toolsPanel" aria-expanded="false">Menü</button>
 </div>
 
-<div class="hud panel left">
+<div class="hud panel left" id="questPanel">
   <div class="eyebrow">GÜNLÜK GÖREVLER · GÜN <b id="dayNum">1</b></div>
   <div id="questList"></div>
   <div class="meter"><label><span>ENERJİ</span><b id="energyText">100%</b></label><div class="track"><div class="fill" id="energyBar"></div></div></div>
@@ -30,7 +32,7 @@
   <div class="hint">🎮 WASD / ok tuşları hareket · SHIFT koş · SPACE zıpla<br>🖱️ Tıkla: fareyi yakala · C: kamera · E: etkileşim · M: harita</div>
 </div>
 
-<div class="hud playTools">
+<div class="hud playTools" id="toolsPanel">
   <div class="playButtons">
     <button type="button" id="openCollection" aria-label="Başarılar ve ödüller"><span id="starCount">⭐ 0</span></button>
     <button type="button" id="openSettings" aria-label="Oyun ayarları">⚙ Ayarlar</button>

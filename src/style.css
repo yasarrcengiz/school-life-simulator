@@ -60,12 +60,12 @@ body.touch #interact{padding:9px 18px}body.touch #interact .pkey{display:none}
 
 /* ---- Giriş ekranı (karakter oluşturucu) ---- */
 body.creating .hud,body.creating #mobile,body.creating #crosshair,body.creating #interact,body.creating #statusBar{display:none!important}
-#creator{position:fixed;z-index:30;top:0;right:0;bottom:0;width:min(400px,100vw);display:none;padding:14px;overflow-y:auto;background:linear-gradient(90deg,#0b142200,#0b1422d9 18%,#0b1422ee);pointer-events:none}
-body.creating #creator{display:block}
-.creatorCard{pointer-events:auto;padding:20px;border:1px solid #ffffff30;border-radius:20px;background:#10243bf0;box-shadow:0 24px 80px #0009}
+#creator{position:fixed;z-index:30;top:0;right:0;bottom:0;width:min(400px,100vw);display:none;padding:calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) 14px;background:linear-gradient(90deg,#0b142200,#0b1422d9 18%,#0b1422ee)}
+body.creating #creator{display:flex;flex-direction:column}
+.creatorCard{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:20px;border:1px solid #ffffff30;border-radius:20px;background:#10243bf0;box-shadow:0 24px 80px #0009}
 .creatorCard h1{margin:0 0 4px;font-size:24px}.creatorCard>p{margin:0 0 14px;color:#bfd4e5;font-size:13px}
 .cfield{margin:12px 0}.cfield>label{display:block;font-size:11px;color:#c9dcec;font-weight:900;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
-.cfield input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px solid #ffffff40;background:#0a1626;color:#fff;font:700 15px Nunito,system-ui;outline:none}
+.cfield input[type=text]{width:100%;padding:11px 12px;border-radius:12px;border:1px solid #ffffff40;background:#0a1626;color:#fff;font:700 16px Nunito,system-ui;outline:none}
 .cfield input[type=text]:focus{border-color:var(--gold)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .opts button{padding:8px 12px;border-radius:11px;border:1px solid #ffffff3a;background:#0e1d31;color:#dbe8f3;font:800 12px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
@@ -73,10 +73,10 @@ body.creating #creator{display:block}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .swatches button{width:34px;height:34px;border-radius:50%;border:3px solid #ffffff30;cursor:pointer;padding:0;touch-action:manipulation}
 .swatches button.sel{border-color:#fff;box-shadow:0 0 0 3px var(--gold)}
-#startGame{width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:var(--gold);color:#253247;font:900 16px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
+#startGame{flex:none;width:100%;margin-top:8px;padding:14px;border:0;border-radius:14px;background:var(--gold);color:#253247;font:900 16px Nunito,system-ui;cursor:pointer;touch-action:manipulation}
 @media(max-width:700px),(max-aspect-ratio:1/1){
-  #creator{top:auto;left:0;width:100%;max-height:58vh;background:none;padding:8px}
-  .creatorCard{padding:14px}.creatorCard h1{font-size:19px}.creatorCard>p{display:none}.cfield{margin:8px 0}
+  #creator{top:auto;left:0;width:100%;height:62vh;height:62dvh;background:none;padding:8px calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}
+  .creatorCard{padding:14px}.creatorCard h1{font-size:19px}.creatorCard>p:not([role=status]){display:none}.cfield{margin:8px 0}
 }
 
 /* ---- Diyalog ---- */

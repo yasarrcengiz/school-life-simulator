@@ -90,6 +90,6 @@ export function setupCreator(onChange: (a: Appearance) => void, onStart: (a: App
   start.id = 'startGame'; start.type = 'button';
   start.textContent = existing ? `DEVAM ET · GÜN ${existing.day + 1}` : 'OYUNA BAŞLA';
   start.addEventListener('click', () => { if (!existing) save(a); onStart(a); });
-  card.appendChild(start);
+  document.getElementById('creator')!.appendChild(start);
   return a;
 }

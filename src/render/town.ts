@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SEASONS } from '../core/adventure';
 import type { Season } from '../core/adventure';
 import {
-  BENCHES, BUILDINGS, BuildingDef, FENCE_SEGMENTS, LAMPS, PLAYGROUND, ROAD_HALF, TOWN_BOUND, TREES, seededRandom
+  BENCHES, BUILDINGS, BuildingDef, FENCE_SEGMENTS, LAMPS, PLAYGROUND, ROAD_HALF, SIDEWALK_OUTER, WALKWAYS, TOWN_BOUND, TREES, seededRandom
 } from '../world/layout';
 import { Batch, colorMat, glassMat, texMat } from './materials';
 import { buildRoadside } from './roadside';
@@ -13,7 +13,7 @@ export interface TownScene {
   setSeason(season: Season): void;
 }
 
-const SW_IN = ROAD_HALF, SW_W = 1.8, SW_OUT = SW_IN + SW_W;
+const SW_IN = ROAD_HALF, SW_OUT = SIDEWALK_OUTER, SW_W = SW_OUT - SW_IN;
 const EDGE = TOWN_BOUND + 1;
 
 function nameplate(text: string, color: number, w: number): THREE.Mesh {
@@ -57,7 +57,7 @@ function buildBuilding(b: BuildingDef, batch: Batch, group: THREE.Group): void {
     const faceOff = (alongX ? b.d : b.w) / 2;
     for (let f = 0; f < floors; f++) {
       for (let t = -len / 2 + 1.5; t < len / 2 - 0.8; t += 2.5) {
-        const onDoorFace = alongX && sign === b.door;
+        const onDoorFace = alongX !== b.side && sign === b.door;
         if (onDoorFace && f === 0 && Math.abs(t) < 2.0) continue;
         const y0 = f * fh + 1.25;
         const px = alongX ? b.x + t : b.x + sign * (faceOff + 0.04);
@@ -72,21 +72,27 @@ function buildBuilding(b: BuildingDef, batch: Batch, group: THREE.Group): void {
   place(true, 1); place(true, -1); place(false, 1); place(false, -1);
 
   // Kapı: çerçeve, kanat, saçak, kapı önü işareti
-  const face = b.z + b.door * (b.d / 2);
+  const front = b.side ? b.z : b.x;
+  const face = b.side ? b.x + b.door * b.w / 2 : b.z + b.door * b.d / 2;
+  const facade: Batch['box'] = (x, y, z, w, h, d, mat, opts) => {
+    if (b.side) batch.box(z, y, x, d, h, w, mat, opts);
+    else batch.box(x, y, z, w, h, d, mat, opts);
+  };
   const dz = face + b.door * 0.12;
-  batch.box(b.x, 0, dz, 2.3, 2.55, 0.3, dark, { cast: false });
-  batch.box(b.x, 0, dz + b.door * 0.06, 1.7, 2.3, 0.2, doorMat, { cast: false });
-  batch.box(b.x + 0.55 * b.door, 1.0, dz + b.door * 0.2, 0.12, 0.12, 0.1, colorMat(0xf2c14e), { cast: false });
-  batch.box(b.x, 2.6, face + b.door * 0.7, 3.4, 0.2, 1.6, colorMat(0xe9e3d5));
-  batch.box(b.x, 0, face + b.door * 1.4, 2.6, 0.06, 1.4, colorMat(0xffd36a, 0.9, 0.6), { cast: false, receive: false });
+  facade(front, 0, dz, 2.3, 2.55, 0.3, dark, { cast: false });
+  facade(front, 0, dz + b.door * 0.06, 1.7, 2.3, 0.2, doorMat, { cast: false });
+  facade(front + 0.55 * b.door, 1.0, dz + b.door * 0.2, 0.12, 0.12, 0.1, colorMat(0xf2c14e), { cast: false });
+  facade(front, 2.6, face + b.door * 0.7, 3.4, 0.2, 1.6, colorMat(0xe9e3d5));
+  facade(front, 0, face + b.door * 1.4, 2.6, 0.06, 1.4, colorMat(0xffd36a, 0.9, 0.6), { cast: false, receive: false });
 
   // Keep the whole board between the top of the canopy and the roof.
   const bottom = 2.88;
-  const width = Math.min(b.w * 0.6, 6.5, (b.h - 0.08 - bottom) * 4);
-  batch.box(b.x, 2.76, face + b.door * 1.44, width * 0.5, 0.16, 0.14, trim);
+  const width = Math.min((b.side ? b.d : b.w) * 0.6, 6.5, (b.h - 0.08 - bottom) * 4);
+  facade(front, 2.76, face + b.door * 1.44, width * 0.5, 0.16, 0.14, trim);
   const sign = nameplate(b.label, b.signColor, width);
-  sign.position.set(b.x, bottom + width / 8, face + b.door * 1.52);
-  if (b.door === -1) sign.rotation.y = Math.PI;
+  const offset = face + b.door * 1.52;
+  sign.position.set(b.side ? offset : b.x, bottom + width / 8, b.side ? b.z : offset);
+  sign.rotation.y = b.side ? b.door * Math.PI / 2 : b.door === -1 ? Math.PI : 0;
   group.add(sign);
 }
 
@@ -122,6 +128,9 @@ export function buildTown(): TownScene {
     const lenZ = EDGE - SW_IN, lenX = EDGE - SW_OUT;
     batch.box(sx * (SW_IN + SW_W / 2), 0, sz * (SW_IN + lenZ / 2), SW_W, 0.14, lenZ, sidewalk, { cast: false });
     batch.box(sx * (SW_OUT + lenX / 2), 0, sz * (SW_IN + SW_W / 2), lenX, 0.14, SW_W, sidewalk, { cast: false });
+  }
+  for (const p of WALKWAYS) {
+    batch.box(p.x, 0, p.z, p.w, 0.03, p.d, sidewalk, { cast: false });
   }
   // Orta çizgiler
   for (let v = -EDGE + 4; v < EDGE - 2; v += 7) {

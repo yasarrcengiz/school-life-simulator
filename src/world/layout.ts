@@ -36,7 +36,8 @@ export interface BuildingDef {
   x: number; z: number; w: number; d: number; h: number;
   wall: 'plaster' | 'brick' | 'stone';
   wallColor: number; roofColor: number; signColor: number;
-  /** Kapının baktığı yön: +1 = +z (güney), -1 = -z (kuzey). */
+  /** Yan cephede kapı x eksenine, diğerlerinde z eksenine bakar. */
+  side: boolean;
   door: 1 | -1;
   /** Kapının hemen önündeki etkileşim noktası. */
   doorX: number; doorZ: number;
@@ -47,33 +48,41 @@ export interface BuildingDef {
 function building(
   id: InteriorId, label: string, doorName: string,
   x: number, z: number, w: number, d: number, h: number,
-  wall: BuildingDef['wall'], wallColor: number, roofColor: number, signColor: number, door: 1 | -1
+  wall: BuildingDef['wall'], wallColor: number, roofColor: number, signColor: number, door: 1 | -1, side = false
 ): BuildingDef {
-  const face = z + door * (d / 2);
+  const dx = side ? door : 0, dz = side ? 0 : door;
   return {
     id, label, doorName, x, z, w, d, h, wall, wallColor, roofColor, signColor, door,
-    doorX: x, doorZ: face + door * 1.1,
-    exitX: x, exitZ: face + door * 2.6
+    side, doorX: x + dx * (w / 2 + 1.1), doorZ: z + dz * (d / 2 + 1.1),
+    exitX: x + dx * (w / 2 + 2.6), exitZ: z + dz * (d / 2 + 2.6)
   };
 }
 
 export const BUILDINGS: BuildingDef[] = [
   building('school', 'OKUL', 'Okul kapısı', -18, -19, 17, 12, 7, 'brick', 0xe8d6b5, 0x3e6f9e, 0x244e78, 1),
-  building('market', 'MARKET', 'Market kapısı', 17, -13, 12, 10, 5, 'plaster', 0xe6c49b, 0x9a5547, 0x356b49, 1),
+  building('market', 'MARKET', 'Market kapısı', 19, -19, 12, 10, 5, 'plaster', 0xe6c49b, 0x9a5547, 0x356b49, 1),
   building('home', 'AİLE EVİ', 'Ev kapısı', -18, 20, 12, 11, 5, 'plaster', 0xe8d8c0, 0x9d5144, 0x7b4b35, -1),
-  building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 20, 23, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1),
-  building('club', 'KULÜP EVİ', 'Kulüp evi kapısı', 36, 19, 10, 8, 4, 'plaster', 0xe7cfa1, 0x536f53, 0x3d614f, -1),
-  ...DISTRICTS.map(b => building(b.id, b.sign, b.name + ' kapısı', b.x, b.z, b.w, b.d, b.h, 'plaster', b.color, b.accent, b.accent, b.door))
+  building('sports', 'SPOR ALANI', 'Spor alanı kapısı', 18.5, 21, 12, 10, 5, 'stone', 0xb6c9d9, 0x526f91, 0x426c91, -1),
+  building('club', 'KULÜP EVİ', 'Kulüp evi kapısı', 18, 38, 8, 10, 4, 'plaster', 0xe7cfa1, 0x536f53, 0x3d614f, -1, true),
+  ...DISTRICTS.map(b => building(b.id, b.sign, b.name + ' kapısı', b.x, b.z, b.w, b.d, b.h, 'plaster', b.color, b.accent, b.accent, b.door, b.side))
 ];
 
 /** Yol/kaldırım şeritleri (yarı genişlikler); ağaç yerleşimi için. */
 export const ROAD_HALF = 6.5;
-export const SIDEWALK_OUTER = 8.2;
+export const SIDEWALK_OUTER = 8.3;
 
 export interface Rect { x: number; z: number; w: number; d: number }
 
 /** Okul avlusu (okulun önü, kaldırıma taşmaz) ve çitleri. */
 export const PLAYGROUND: Rect = { x: -18, z: -10.8, w: 14, d: 3.6 };
+
+export const WALKWAYS: Rect[] = BUILDINGS.filter(b => b.id !== 'hideout').map(b => {
+  const face = b.side ? Math.abs(b.x) - b.w / 2 : Math.abs(b.z) - b.d / 2;
+  const length = face - SIDEWALK_OUTER;
+  const middle = -b.door * (SIDEWALK_OUTER + length / 2);
+  return b.side ? { x: middle, z: b.z, w: length, d: 2.8 }
+    : { x: b.x, z: middle, w: 2.8, d: length };
+});
 
 export const BENCHES: { x: number; z: number }[] = [
   { x: 11, z: 10.5 }, { x: 16, z: 10.5 }, { x: 21, z: 10.5 }, { x: 26, z: 10.5 },
@@ -134,6 +143,7 @@ export const TREES: { x: number; z: number }[] = (() => {
     const x = (rnd() - 0.5) * 205, z = (rnd() - 0.5) * 205;
     if (Math.abs(x) < SIDEWALK_OUTER + 3 || Math.abs(z) < SIDEWALK_OUTER + 3) continue;
     if (nearBuilding(x, z, 5)) continue;
+    if (WALKWAYS.some(p => Math.abs(x - p.x) < p.w / 2 + 2 && Math.abs(z - p.z) < p.d / 2 + 2)) continue;
     if (Object.values(OUTDOOR).some(zone => Math.abs(zone.x - x) < zone.w / 2 + 2 && Math.abs(zone.z - z) < zone.d / 2 + 2)) continue;
     if ([...Object.values(TREASURES), ...GARDEN_PLOTS, ...CLEANUP_SPOTS].some(spot => Math.hypot(spot.x - x, spot.z - z) < 2.2)) continue;
     if (Math.abs(x - PLAYGROUND.x) < PLAYGROUND.w / 2 + 3 && Math.abs(z - PLAYGROUND.z) < PLAYGROUND.d / 2 + 3) continue;

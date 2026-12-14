@@ -3,16 +3,16 @@ import type { FurnitureDef, InteractDef, RoomDef } from './layout';
 export type DistrictRoomId = 'cityLibrary' | 'scienceCenter' | 'toyShop' | 'iceCream' | 'bakery' | 'bowlingHall' | 'careCenter' | 'hideout';
 type DistrictDoor = {
   id: DistrictRoomId; sign: string; name: string; x: number; z: number; w: number; d: number; h: number;
-  color: number; accent: number; door: -1 | 1;
+  color: number; accent: number; door: -1 | 1; side?: boolean;
 };
 export const DISTRICTS: DistrictDoor[] = [
-  { id: 'cityLibrary', sign: 'KÜTÜPHANE', name: 'Şehir kütüphanesi', x: -39, z: -20, w: 14, d: 10, h: 5, color: 0xdcc79f, accent: 0x4f6c96, door: 1 },
-  { id: 'scienceCenter', sign: 'BİLİM MERKEZİ', name: 'Bilim merkezi', x: 35, z: -25, w: 16, d: 12, h: 6, color: 0xc1dce0, accent: 0x427e86, door: 1 },
-  { id: 'toyShop', sign: 'OYUNCAKÇI', name: 'Oyuncakçı', x: 53, z: 15, w: 10, d: 8, h: 4, color: 0xefccbd, accent: 0xaa5e82, door: -1 },
-  { id: 'iceCream', sign: 'DONDURMACI', name: 'Dondurmacı', x: 68, z: 15, w: 10, d: 8, h: 4, color: 0xe8d3eb, accent: 0x8e72aa, door: -1 },
-  { id: 'bakery', sign: 'PASTANE', name: 'Pastane', x: 83, z: 15, w: 10, d: 8, h: 4, color: 0xe7c2a2, accent: 0x9b6346, door: -1 },
-  { id: 'bowlingHall', sign: 'BOWLİNG', name: 'Bowling salonu', x: 105, z: 17, w: 14, d: 12, h: 5, color: 0xbfd1e3, accent: 0x4e6091, door: -1 },
-  { id: 'careCenter', sign: 'HAYVAN BAKIMI', name: 'Hayvan bakım merkezi', x: 64, z: 36, w: 14, d: 12, h: 4.8, color: 0xe9e2ba, accent: 0x658358, door: -1 },
+  { id: 'cityLibrary', sign: 'KÜTÜPHANE', name: 'Şehir kütüphanesi', x: -20, z: -40, w: 10, d: 14, side: true, h: 5, color: 0xdcc79f, accent: 0x4f6c96, door: 1 },
+  { id: 'scienceCenter', sign: 'BİLİM MERKEZİ', name: 'Bilim merkezi', x: 21, z: -36, w: 12, d: 16, side: true, h: 6, color: 0xc1dce0, accent: 0x427e86, door: -1 },
+  { id: 'toyShop', sign: 'OYUNCAKÇI', name: 'Oyuncakçı', x: -42, z: 17, w: 10, d: 8, h: 4, color: 0xefccbd, accent: 0xaa5e82, door: -1 },
+  { id: 'iceCream', sign: 'DONDURMACI', name: 'Dondurmacı', x: -18, z: 40, w: 8, d: 10, side: true, h: 4, color: 0xe8d3eb, accent: 0x8e72aa, door: 1 },
+  { id: 'bakery', sign: 'PASTANE', name: 'Pastane', x: 43, z: -18, w: 10, d: 8, h: 4, color: 0xe7c2a2, accent: 0x9b6346, door: 1 },
+  { id: 'bowlingHall', sign: 'BOWLİNG', name: 'Bowling salonu', x: 52, z: 22, w: 14, d: 12, h: 5, color: 0xbfd1e3, accent: 0x4e6091, door: -1 },
+  { id: 'careCenter', sign: 'HAYVAN BAKIMI', name: 'Hayvan bakım merkezi', x: 20, z: 57, w: 12, d: 14, side: true, h: 4.8, color: 0xe9e2ba, accent: 0x658358, door: -1 },
   { id: 'hideout', sign: 'GÖZLEM EVİ', name: 'Gizli gözlem evi', x: -110, z: 27, w: 10, d: 8, h: 4, color: 0xb3c5ad, accent: 0x4c7566, door: -1 }
 ];
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { distToBox } from '../src/core/collision';
 import { buildRoomCollision, buildTownCollision } from '../src/world/colliders';
 import {
-  BUILDINGS, ROOMS, TOWN_BOUND, SPAWN_TOWN, TREES, roomEntry, InteriorId, RACE
+  BUILDINGS, SIDEWALK_OUTER, ROOMS, TOWN_BOUND, SPAWN_TOWN, TREES, roomEntry, InteriorId, RACE
 } from '../src/world/layout';
 import type { CollisionWorld } from '../src/core/collision';
 
@@ -46,6 +46,18 @@ describe('Şehir', () => {
   const step = 0.4;
   const b = TOWN_BOUND;
   const fl = flood(town, SPAWN_TOWN.x, SPAWN_TOWN.z, [-b, b, -b, b], step);
+
+  it.each(BUILDINGS.filter(b => b.id !== 'hideout'))('$id girişinden kaldırıma düz yürünebilir', building => {
+    const { doorX, doorZ, side, door } = building;
+    const distance = -(side ? doorX : doorZ) * door - SIDEWALK_OUTER;
+    expect(distance).toBeGreaterThan(0);
+    for (let i = 0; i <= 20; i++) {
+      const offset = door * distance * i / 20;
+      const x = side ? doorX + offset : doorX;
+      const z = side ? doorZ : doorZ + offset;
+      expect(town.collidesAt(x, z, 0, R)).toBe(false);
+    }
+  });
 
   it('başlangıç noktası bir engelin içinde değil', () => {
     expect(town.collidesAt(SPAWN_TOWN.x, SPAWN_TOWN.z, 0, R)).toBe(false);

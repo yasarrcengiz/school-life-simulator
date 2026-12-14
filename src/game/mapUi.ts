@@ -1,5 +1,5 @@
 import { BUS_STOPS, DISTRICTS, OUTDOOR } from '../world/district';
-import { BENCHES, BUILDINGS, RACE, SCHOOL_CROSSING_Z, TREES, TOWN_BOUND } from '../world/layout';
+import { BENCHES, BUILDINGS, RACE, SIDEWALK_OUTER, WALKWAYS, SCHOOL_CROSSING_Z, TREES, TOWN_BOUND } from '../world/layout';
 
 export interface MapInfo { x: number; z: number; dirX: number; dirZ: number; indoors: boolean; place: string }
 
@@ -44,7 +44,7 @@ export class MapUi {
     const o = RACE.outer, i = RACE.inner;
     rect(o.minX, o.minZ, o.maxX, o.maxZ, '#8b6b3f'); rect(i.minX, i.minZ, i.maxX, i.maxZ, '#5d9448');
     // Kaldırım + yol
-    const R = 6.5, SW = 8.3;
+    const R = 6.5, SW = SIDEWALK_OUTER;
     rect(-SW, -EXT, SW, EXT, '#c9c9bc'); rect(-EXT, -SW, EXT, SW, '#c9c9bc');
     rect(-R, -EXT, R, EXT, '#4a5461'); rect(-EXT, -R, EXT, R, '#4a5461');
     c.fillStyle = '#e8dca0'; for (let v = -EXT; v < EXT; v += 8) { c.fillRect(this.X(-0.2), this.Y(v), 0.4 * k, 4 * k); c.fillRect(this.X(v), this.Y(-0.2), 4 * k, 0.4 * k); }
@@ -59,6 +59,9 @@ export class MapUi {
       c.fillText(zone.name, this.X(zone.x), this.Y(zone.z));
     }
     for (const stop of BUS_STOPS) rect(stop.x - 0.8, stop.z - 0.8, stop.x + 0.8, stop.z + 0.8, '#fec75d');
+    for (const p of WALKWAYS) {
+      rect(p.x - p.w / 2, p.z - p.d / 2, p.x + p.w / 2, p.z + p.d / 2, '#ded4bb');
+    }
     // Binalar
     const colors: Record<string, string> = { school: '#4b8cc4', market: '#c9733c', home: '#b5534a', sports: '#5f7fa6', club: '#526e55' };
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -67,8 +70,22 @@ export class MapUi {
       if (b.id === 'hideout') continue;
       rect(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2, colors[b.id] ?? '#' + district!.accent.toString(16));
       c.strokeStyle = '#1b2736'; c.lineWidth = 2; c.strokeRect(this.X(b.x - b.w / 2), this.Y(b.z - b.d / 2), b.w * k, b.d * k);
-      c.fillStyle = '#fff'; c.font = `bold ${Math.round(3.3 * k)}px Arial`; c.fillText(b.label, this.X(b.x), this.Y(b.z), (b.w - 0.6) * k);
-      c.fillStyle = '#ffd36a'; c.fillRect(this.X(b.doorX) - 0.9 * k, this.Y(b.z + b.door * b.d / 2) - 0.4 * k, 1.8 * k, 0.8 * k); // kapı
+      const x = b.side ? b.x + b.door * b.w / 2 : b.x;
+      const z = b.side ? b.z : b.z + b.door * b.d / 2;
+      const dx = b.side ? 0.4 : 0.9, dz = b.side ? 0.9 : 0.4;
+      rect(x - dx, z - dz, x + dx, z + dz, '#ffd36a');
+      c.fillStyle = '#fff'; c.font = `bold ${Math.round(3.3 * k)}px Arial`;
+      const lines = b.label.split(' ');
+      lines.forEach((line, index) => {
+        const center = b.z + (index - (lines.length - 1) / 2) * 3.2;
+        const width = Math.max(b.w - 1, 16) * k;
+        if (c.measureText(line).width > (b.w - 1) * k) {
+          c.strokeStyle = '#10233b';
+          c.lineWidth = 3;
+          c.strokeText(line, this.X(b.x), this.Y(center), width);
+        }
+        c.fillText(line, this.X(b.x), this.Y(center), width);
+      });
     }
     c.fillStyle = '#fff'; c.font = `bold ${Math.round(4.2 * k)}px Arial`;
     c.fillText('BİSİKLET PİSTİ', this.X((o.minX + o.maxX) / 2), this.Y((i.minZ + i.maxZ) / 2));

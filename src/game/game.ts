@@ -383,8 +383,9 @@ export class Game {
     this.pitch = saved.pitch;
     this.firstPerson = saved.firstPerson;
     this.riding = safe && loc.id === 'town' && saved.bike.riding;
-    const bikeX = this.riding ? this.px : saved.bike.x;
-    const bikeZ = this.riding ? this.pz : saved.bike.z;
+    const parked = this.locations.town.world.collidesAt(saved.bike.x, saved.bike.z, 0, 0.4) ? this.bikeSpot : saved.bike;
+    const bikeX = this.riding ? this.px : parked.x;
+    const bikeZ = this.riding ? this.pz : parked.z;
     this.bike.group.position.set(bikeX, 0, bikeZ);
     this.bike.group.rotation.y = saved.bike.rotation;
     const bike = this.locations.town.interactions.find(it => it.name === 'Bisiklet')!;
@@ -1299,7 +1300,8 @@ export class Game {
       if (id === 'sports') { this.ballHeld = false; this.ballSim.reset(BALL_SPAWN.x, BALL_SPAWN.z); }
       this.switchTo(this.locations.town);
       this.px = b.exitX; this.pz = b.exitZ; this.py = 0; this.vx = this.vz = this.vy = 0;
-      this.yaw = b.door === 1 ? Math.PI : 0; this.facing = b.door === 1 ? 0 : Math.PI;
+      this.facing = b.side ? b.door * Math.PI / 2 : b.door === 1 ? 0 : Math.PI;
+      this.yaw = wrapA(this.facing + Math.PI);
       this.atmosphere.setRoom(0, 0, 0, 0, false);
       this.snapCamera();
       this.hud.toast('Kapıdan dışarı çıktın.');
